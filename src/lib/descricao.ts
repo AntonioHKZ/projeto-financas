@@ -4,7 +4,7 @@ const FRASE_DO_BANCO = /^compra(?: (?:no|com|de|em|cartao|debito|credito|masterc
 const INTERMEDIADOR = /^(?:mercado ?pago|mp|pag|pagseguro|pagbank|ebn|ebanx|dl|paypal|sumup|stone|ton|izettle|cielo|getnet|picpay|asaas|infinitepay)\s*\*\s*(?=\S{2})/
 const IFOOD = /^(?:ifd|ifood)\s*\*\s*(?=\S{2})/
 
-const CIDADES = [
+export const CIDADES = [
   'sao paulo', 'rio de janeiro', 'belo horizonte', 'brasilia', 'salvador', 'fortaleza', 'curitiba', 'recife', 'porto alegre', 'manaus', 'belem',
   'goiania', 'guarulhos', 'campinas', 'sao luis', 'maceio', 'natal', 'teresina', 'campo grande', 'joao pessoa', 'aracaju', 'cuiaba', 'florianopolis',
   'vitoria', 'porto velho', 'macapa', 'rio branco', 'boa vista', 'palmas', 'osasco', 'barueri', 'santo andre', 'sao bernardo do campo',

@@ -254,6 +254,7 @@ export default function Importar({ dados }: { dados: Dados }) {
                       <div>{l.t.descricao}</div>
                       {l.t.categoriaBanco && <div className="text-xs text-slate-400">no banco: {l.t.categoriaBanco}</div>}
                       {l.aviso && <div className="text-xs text-amber-600">{l.aviso}</div>}
+                      {l.incluir && l.palpite && <div className="text-xs text-slate-500">Categoria por palpite, parecida com outras lojas suas. Confira.</div>}
                       {l.sugestaoAssinatura && l.acao !== 'assinatura' && <div className="text-xs text-indigo-500">Parece assinatura</div>}
                     </td>
                     <td className={`whitespace-nowrap p-3 text-right font-medium ${l.t.tipo === 'receita' ? 'text-emerald-600' : ''}`}>{l.t.tipo === 'receita' ? '+' : ''}{moeda(l.t.valor)}</td>

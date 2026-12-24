@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Moon, Sun, Plus, Trash2, Download, Upload, Sparkles, AlertTriangle, ChevronDown } from 'lucide-react'
 import { Cabecalho } from '../components/Cabecalho'
 import { aplicarDestaque, aplicarTema, CORES_DESTAQUE, destaqueAtual, temaAtual } from '../app/tema'
@@ -102,7 +102,18 @@ export default function Configuracoes({ dados }: { dados: Dados }) {
   )
 }
 
+function useOrdemParada<T extends { id: string }>(itens: T[]): T[] {
+  const ordem = useRef<string[]>([])
+  return useMemo(() => {
+    const novos = itens.map((i) => i.id).filter((id) => !ordem.current.includes(id))
+    ordem.current = [...ordem.current, ...novos]
+    const posicao = new Map(ordem.current.map((id, k) => [id, k]))
+    return [...itens].sort((a, b) => posicao.get(a.id)! - posicao.get(b.id)!)
+  }, [itens])
+}
+
 function Categorias({ dados }: { dados: Dados }) {
+  const naTela = useOrdemParada(dados.categorias)
   const salvar = (c: Categoria, mud: Partial<Categoria>) => db.categorias.update(c.id, mud)
   const juntar = async (manter: Categoria, outras: Categoria[]) => {
     const ids = outras.map((c) => c.id)
@@ -165,7 +176,7 @@ function Categorias({ dados }: { dados: Dados }) {
       ))}
       <div className="mb-1 hidden grid-cols-[3rem_1fr_2.5rem_8.5rem_2.75rem] gap-2 text-xs text-slate-500 @lg:grid"><span>Emoji</span><span>Nome</span><span>Cor</span><span>Limite/mês</span><span /></div>
       <ul className="space-y-3 @lg:space-y-2">
-        {dados.categorias.map((c) => (
+        {naTela.map((c) => (
           <li key={c.id} className="grid grid-cols-[3rem_1fr_2.75rem] items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 @lg:grid-cols-[3rem_1fr_2.5rem_8.5rem_2.75rem] @lg:border-0 @lg:pt-0">
             <SeletorEmoji emoji={c.emoji} nome={c.nome} escolher={(emoji) => salvar(c, { emoji })} />
             <input className="input col-span-2 @lg:col-span-1" aria-label="Nome da categoria" defaultValue={c.nome} onBlur={(e) => renomear(c, e.target)} />
@@ -183,6 +194,7 @@ function Categorias({ dados }: { dados: Dados }) {
 }
 
 function Contas({ dados }: { dados: Dados }) {
+  const naTela = useOrdemParada(dados.contas)
   const salvar = (c: Conta, mud: Partial<Conta>) => db.contas.update(c.id, mud)
   return (
     <section className="card @container lg:col-span-2">
@@ -194,7 +206,7 @@ function Contas({ dados }: { dados: Dados }) {
       <datalist id="bancos-conhecidos">{BANCOS_CONHECIDOS.map((b) => <option key={b} value={b} />)}</datalist>
       <div className="mb-1 hidden grid-cols-[1fr_9rem_6.5rem_2.75rem_4rem_2.75rem] gap-2 text-xs text-slate-500 @2xl:grid"><span>Nome</span><span>Banco</span><span>Tipo</span><span>Cor</span><span>Venc.</span><span /></div>
       <ul className="space-y-3 @2xl:space-y-2">
-        {dados.contas.map((c) => (
+        {naTela.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 @2xl:grid @2xl:grid-cols-[1fr_9rem_6.5rem_2.75rem_4rem_2.75rem] @2xl:border-0 @2xl:pt-0">
             <input className="input -order-2 min-w-0 flex-1 basis-[70%] @2xl:order-none" aria-label="Nome da conta" defaultValue={c.nome} onBlur={(e) => e.target.value.trim() && salvar(c, { nome: e.target.value.trim() })} />
             <input className="input !pr-1 min-w-0 flex-1 basis-[40%]" aria-label={`Banco de ${c.nome}`} list="bancos-conhecidos" placeholder={bancoDaConta({ ...c, banco: undefined }) ?? 'Banco'} defaultValue={c.banco ?? ''}

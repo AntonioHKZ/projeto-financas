@@ -123,7 +123,7 @@ function Conta({ i }: { i: ItemMes }) {
     <li className="flex items-center gap-1.5">
       <Marcador pago={false} descricao={i.descricao} alternar={pagar} />
       <span className="w-11 shrink-0 text-sm text-slate-500">{dataBR(i.data).slice(0, 5)}</span>
-      <span className="min-w-0 flex-1 break-words py-1 leading-snug">{i.descricao} {i.parcelaInfo && <span className="whitespace-nowrap text-[13px] text-slate-500">{i.parcelaInfo}</span>}</span>
+      <span className="min-w-0 flex-1 break-words py-1 leading-snug">{i.descricao} {i.parcelaInfo && <span className="whitespace-nowrap text-[13px] text-slate-500">{i.parcelaInfo}</span>}{i.previsao && <span className="text-[13px] text-slate-500">{i.previsao}</span>}</span>
       <b className="shrink-0 pl-1 font-semibold">{moeda(i.valor)}</b>
     </li>
   )

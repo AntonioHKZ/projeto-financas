@@ -3,7 +3,7 @@ import { db } from './db'
 import { analisar, aplicarCategoria, aprenderRegras, categoriasNovasDisponiveis, contarPorMes, ehNova, PREFIXO_NOVA, salvarImportacao } from './importacao'
 import type { TransacaoBruta } from './importadores'
 import { lerArquivo, parseComMapeamento } from './importadores'
-import type { Categoria, Dados, Recorrente } from './types'
+import type { Categoria, Dados, Lancamento, Recorrente } from './types'
 
 const t = (descricao: string, extra: Partial<TransacaoBruta> = {}): TransacaoBruta => ({
   fonte: 'cartao', data: '2026-10-05', descricao, descBase: descricao, valor: 1990, tipo: 'despesa', hash: 'h-' + descricao, ...extra,
@@ -159,5 +159,115 @@ describe('data da compra no fim do nome', () => {
     const l = lerArquivo(ofx, 'fatura.ofx')
     if (l.tipo !== 'pronto') throw new Error('esperava OFX')
     expect(analisar(l.resultado.transacoes, vazios)[0].acao).toBe('avulso')
+  })
+})
+
+describe('assinatura já cadastrada', () => {
+  const assinatura = (descricao: string, valor: number, extra: Partial<Recorrente> = {}): Recorrente =>
+    ({ id: descricao + valor, tipo: 'assinatura', descricao, valor, frequencia: 'mensal', dia: 5, inicio: '2026-09', pagos: {}, ...extra })
+  const linha = (nome: string, valor: number, data = '2026-10-05') => t(nome, { valor, data, fonte: 'conta', hash: `${nome}${valor}${data}${Math.random()}` })
+  const resultado = (linhas: TransacaoBruta[], recorrentes: Recorrente[]) => analisar(linhas, { ...vazio, recorrentes }).map((l) => [l.incluir, l.acao])
+
+  it('com nome genérico, barra só uma compra por mês', () => {
+    const linhas = [linha('Compra no débito', 5000), linha('Compra no débito', 5000), linha('Compra no débito', 5000, '2026-11-05')]
+    expect(resultado(linhas, [assinatura('Compra no débito', 5000)]).map(([incluir]) => incluir)).toEqual([false, true, false])
+  })
+  it('barra a compra de valor mais próximo, em qualquer ordem', () => {
+    const linhas = [linha('Compra no débito', 5100), linha('Compra no débito', 5000)]
+    expect(resultado(linhas, [assinatura('Compra no débito', 5000)]).map(([incluir]) => incluir)).toEqual([true, false])
+  })
+  it('duas assinaturas iguais barram duas compras', () => {
+    const linhas = [linha('Compra no débito', 5000), linha('Compra no débito', 5000)]
+    expect(resultado(linhas, [assinatura('Compra no débito', 5000), assinatura('Compra no débito', 5000, { id: 'outra' })]).map(([incluir]) => incluir)).toEqual([false, false])
+  })
+  it('a segunda compra genérica entra como avulso e com aviso', () => {
+    const linhas = analisar([linha('Compra no débito', 5000), linha('Compra no débito', 5000)], { ...vazio, recorrentes: [assinatura('Compra no débito', 5000)] })
+    expect(linhas[1].acao).toBe('avulso')
+    expect(linhas[1].aviso).toContain('já tem uma compra neste mês')
+  })
+  it('com nome próprio, barra todas, mesmo quando o débito vira o mês', () => {
+    const linhas = [linha('Condominio Jardim', 80000, '2026-06-01'), linha('Condominio Jardim', 80000, '2026-06-30'), linha('Netflix', 4490), linha('Netflix', 4490)]
+    expect(resultado(linhas, [assinatura('Condominio Jardim', 80000, { inicio: '2026-01', dia: 30 }), assinatura('Netflix', 4490)]).map(([incluir]) => incluir)).toEqual([false, false, false, false])
+  })
+  it('compra genérica repetida em outro mês não vira assinatura', () => {
+    expect(resultado([linha('Compra no débito', 5000), linha('Compra no débito', 5000, '2026-11-05')], [])).toEqual([[true, 'avulso'], [true, 'avulso']])
+    expect(resultado([linha('Garagem Centro', 1500), linha('Garagem Centro', 1500, '2026-11-05')], [])).toEqual([[true, 'assinatura'], [true, 'assinatura']])
+  })
+})
+
+describe('loja que cobra várias vezes no mês', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const linha = (nome: string, valor: number, data: string, k = 0) => t(nome, { valor, data, fonte: 'conta', hash: `${nome}|${valor}|${data}|${k}` })
+  const importar = async (linhas: TransacaoBruta[], fonte: 'conta' | 'cartao' = 'conta', mesFatura?: string) => {
+    vi.spyOn(db, 'transaction').mockImplementation(((...a: unknown[]) => (a[a.length - 1] as () => unknown)()) as never)
+    const avulsos = vi.spyOn(db.lancamentos, 'bulkAdd').mockResolvedValue('' as never)
+    const fixas = vi.spyOn(db.recorrentes, 'bulkAdd').mockResolvedValue('' as never)
+    const revisao = analisar(linhas, vazio).map((l) => ({ ...l, acao: 'assinatura' as const, categoriaId: undefined }))
+    await salvarImportacao(revisao, { fonte, contaId: 'c', mesFatura, dados: vazio })
+    return { lancamentos: (avulsos.mock.calls[0]?.[0] ?? []) as Lancamento[], recorrentes: fixas.mock.calls[0][0] as Recorrente[] }
+  }
+  const garagem = [linha('Garagem Centro', 1500, '2026-09-03'), linha('Garagem Centro', 1500, '2026-09-10'), linha('Garagem Centro', 1500, '2026-09-17'), linha('Garagem Centro', 1500, '2026-10-02'), linha('Garagem Centro', 1500, '2026-10-20')]
+
+  it('não é sugerida como assinatura', () => {
+    expect(analisar(garagem, vazio).map((l) => l.acao)).toEqual(Array(5).fill('avulso'))
+  })
+  it('se virar assinatura, as cobranças extras são salvas e nada volta ao reimportar', async () => {
+    const salvos = await importar(garagem)
+    expect([salvos.recorrentes.length, salvos.lancamentos.length]).toEqual([1, 3])
+    expect(analisar(garagem, { ...vazio, ...salvos }).filter((l) => l.incluir)).toEqual([])
+  })
+  it('duas cobranças na mesma fatura somam as duas', async () => {
+    const { lancamentos, recorrentes } = await importar([linha('Netflix', 4490, '2026-10-03'), linha('Netflix', 4490, '2026-11-02')], 'cartao', '2026-12')
+    expect([recorrentes[0].inicio, lancamentos.map((l) => [l.valor, l.data.slice(0, 7)])]).toEqual(['2026-12', [[4490, '2026-12']]])
+  })
+  it('débito que vira o mês continua sendo uma cobrança por mês', async () => {
+    const condominio = ['2026-04-30', '2026-06-01', '2026-06-30'].map((d) => linha('Condominio Jardim', 80000, d))
+    expect(analisar(condominio, vazio).map((l) => l.acao)).toEqual(Array(3).fill('assinatura'))
+    expect((await importar(condominio)).lancamentos).toEqual([])
+  })
+  it('vencimento no dia 31 jogado para a segunda não conta em dobro', async () => {
+    const { lancamentos, recorrentes } = await importar(['2025-12-31', '2026-02-02', '2026-03-02', '2026-03-31'].map((d) => linha('Condominio Jardim', 80000, d)))
+    expect([recorrentes[0].inicio, lancamentos]).toEqual(['2025-12', []])
+  })
+  it('a cobrança atípica não define o valor nem o início da assinatura', async () => {
+    const { lancamentos, recorrentes } = await importar([linha('Netflix', 30000, '2026-08-05'), linha('Netflix', 1990, '2026-09-05'), linha('Netflix', 1990, '2026-10-05')])
+    expect([recorrentes[0].valor, recorrentes[0].inicio, lancamentos.map((l) => l.valor)]).toEqual([1990, '2026-09', [30000]])
+  })
+  it('valor muito diferente em outro mês não some, e reajuste continua na assinatura', async () => {
+    const importada = async (...valores: number[]) => (await importar(valores.map((v, k) => linha('Apple', v, `2026-0${k + 7}-05`)))).lancamentos.map((l) => l.valor)
+    expect(await importada(1990, 1990, 30000)).toEqual([30000])
+    vi.restoreAllMocks()
+    expect(await importada(3990, 4990)).toEqual([])
+  })
+  it('a cobrança de valor diferente no mesmo mês é a que fica como extra', async () => {
+    const { lancamentos } = await importar([linha('Amazon Prime', 1990, '2026-09-05'), linha('Amazon Prime', 30000, '2026-10-01'), linha('Amazon Prime', 1990, '2026-10-05')])
+    expect(lancamentos.map((l) => l.valor)).toEqual([30000])
+  })
+})
+
+describe('palpite de categoria na importação', () => {
+  const pets: Categoria = { id: 'pets', nome: 'Bichos', emoji: '🐶', cor: '#0ea5e9' }
+  const compra = (descricao: string, categoriaId: string) => ({ id: descricao, tipo: 'despesa' as const, descricao, valor: 1000, data: '2026-09-01', categoriaId, pago: true })
+  const dados: Dados = { ...vazio, categorias: [pets, transporte], lancamentos: [compra('Zorbix Alfa', 'pets'), compra('Zorbix Beta', 'pets')] }
+
+  it('usa as lojas parecidas e marca como palpite', () => {
+    const [l] = analisar([t('Zorbix Gama')], dados)
+    expect([l.categoriaId, l.palpite]).toEqual(['pets', true])
+  })
+  it('não passa na frente do que o app já reconhece', () => {
+    const [l] = analisar([t('Uber Zorbix')], dados)
+    expect([l.categoriaId, l.palpite]).toEqual(['cat-transp', false])
+  })
+  it('respeita quando você já escolheu Outros para a loja', () => {
+    const outros: Categoria = { id: 'outros', nome: 'Outros', emoji: '📦', cor: '#000000' }
+    const comOutros = { ...dados, categorias: [...dados.categorias, outros] }
+    const porRegra = analisar([t('Zorbix Gama')], { ...comOutros, regras: [{ id: 'r', contem: 'gama', categoriaId: 'outros' }] })
+    const porHistorico = analisar([t('Zorbix Gama')], { ...comOutros, lancamentos: [...dados.lancamentos, compra('Zorbix Gama', 'outros'), compra('Zorbix Delta', 'pets'), compra('Zorbix Epsilon', 'pets')] })
+    for (const [l] of [porRegra, porHistorico]) expect([l.categoriaId, l.palpite]).toEqual(['outros', false])
+  })
+  it('aceitar o palpite não vira regra; escolher a categoria tira a marca', () => {
+    const linhas = analisar([t('Zorbix Gama')], dados)
+    expect(linhas[0].categoriaSugerida).toBe(linhas[0].categoriaId)
+    expect(aplicarCategoria(linhas, linhas[0].id, 'cat-transp').linhas[0].palpite).toBe(false)
   })
 })

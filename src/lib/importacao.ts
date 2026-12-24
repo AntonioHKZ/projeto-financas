@@ -4,6 +4,8 @@ import { recorrenteAtivo } from './mes'
 import { ehAssinaturaConhecida, reconhecerCategoria } from './categorizacao'
 import { chaveDaLoja, textoSemNumeros } from './descricao'
 import { categoriaParaSugestao } from './categorias'
+import { nomeGenerico } from './palavras'
+import { criarPalpiteiro } from './palpite'
 import { bancoDaConta, mesmoBanco } from './visao'
 import type { FonteImport, OutraLeitura, TransacaoBruta } from './importadores'
 import type { Categoria, Conta, Dados, Lancamento, Parcelado, Recorrente, Regra } from './types'
@@ -19,6 +21,7 @@ export interface LinhaRevisao {
   categoriaSugerida?: string
   aviso?: string
   sugestaoAssinatura?: boolean
+  palpite?: boolean
   escolha?: 'manual' | 'propagada' | 'excecao'
 }
 
@@ -54,10 +57,10 @@ export function aplicarCategoria(linhas: LinhaRevisao[], id: string, categoriaId
   const chave = chaveDaLoja(alvo.t.descBase)
   let iguais = 0
   const novas = linhas.map((l): LinhaRevisao => {
-    if (l.id === id) return { ...l, categoriaId, escolha: soEsta ? 'excecao' : 'manual' }
+    if (l.id === id) return { ...l, categoriaId, palpite: false, escolha: soEsta ? 'excecao' : 'manual' }
     if (soEsta || l.escolha === 'excecao' || chaveDaLoja(l.t.descBase) !== chave) return l
     if (l.categoriaId !== categoriaId) iguais++
-    return { ...l, categoriaId, escolha: 'propagada' }
+    return { ...l, categoriaId, palpite: false, escolha: 'propagada' }
   })
   return { linhas: novas, iguais }
 }
@@ -108,11 +111,16 @@ function categoriasAnteriores({ lancamentos, categorias }: Pick<Dados, 'lancamen
   return porLoja
 }
 
-export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' | 'regras' | 'lancamentos'>, categoriaBanco?: string, anteriores = categoriasAnteriores(dados)): string | undefined {
+function categoriaJaEscolhida(desc: string, dados: Pick<Dados, 'categorias' | 'regras'>, anteriores: Map<string, UltimaVez>): string | undefined {
   const regra = regraVencedora(dados.regras, desc)
   if (regra && dados.categorias.some((c) => c.id === regra.categoriaId)) return regra.categoriaId
   const anterior = anteriores.get(chaveDaLoja(desc))
-  if (anterior) return anterior.porDescricao.get(normalizar(desc)) ?? anterior.categoriaId
+  return anterior && (anterior.porDescricao.get(normalizar(desc)) ?? anterior.categoriaId)
+}
+
+export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' | 'regras' | 'lancamentos'>, categoriaBanco?: string, anteriores = categoriasAnteriores(dados)): string | undefined {
+  const escolhida = categoriaJaEscolhida(desc, dados, anteriores)
+  if (escolhida) return escolhida
   const nome = reconhecerCategoria(desc, categoriaBanco)
   if (!nome) return undefined
   const c = categoriaParaSugestao(nome, dados.categorias)
@@ -186,7 +194,7 @@ function barrarComprasSalvas(linhas: LinhaRevisao[], parcelados: Parcelado[]): L
   return linhas.map((l) => (avisos.has(l) ? { ...l, incluir: false, aviso: avisos.get(l) } : l))
 }
 
-interface Ocorrencia { mes: string; valor: number; importHash?: string }
+interface Ocorrencia { mes: string; data: string; valor: number; importHash?: string }
 
 function agruparPorNome<T>(itens: T[], ler: (item: T) => Ocorrencia & { nome: string }): Map<string, Ocorrencia[]> {
   const grupos = new Map<string, Ocorrencia[]>()
@@ -205,44 +213,99 @@ function avisoDeRepetido(aviso: string, t: TransacaoBruta, valorSalvo: number, l
   return lidoErrado ? `${aviso}, mas com o valor errado (${moeda(valorSalvo)}). Corrija para ${moeda(t.valor)}` : aviso
 }
 
+function mesmaRecorrente(r: Recorrente, t: TransacaoBruta): boolean {
+  const n = normalizar(t.descBase)
+  const rn = normalizar(r.descricao)
+  const chave = n.split(/[^a-z0-9]+/).find((w) => w.length >= 4) ?? n
+  const mesesPossiveis = Array.from({ length: (t.fonte === 'cartao' ? MESES_ATE_A_PRIMEIRA_FATURA : 1) + 1 }, (_, k) => addMes(t.data.slice(0, 7), k))
+  if (r.tipo === 'receita' || !mesesPossiveis.some((m) => recorrenteAtivo(r, m))) return false
+  const peloNome = (rn.includes(chave) || (rn.length >= 4 && n.includes(rn))) && parecido(r.valor, t.valor)
+  return peloNome || !!t.outrasLeituras?.some((o) => o.valor === r.valor && normalizar(o.descBase) === rn)
+}
+
+function casarGenericas(candidatas: Map<TransacaoBruta, Recorrente[]>): Map<TransacaoBruta, Recorrente> {
+  const distancia = (t: TransacaoBruta, r: Recorrente) =>
+    (normalizar(t.descBase) === normalizar(r.descricao) ? 0 : 1) + Math.abs(t.valor - r.valor) / (t.valor + r.valor)
+  const opcoes = [...candidatas].filter(([, rs]) => rs.length > 0).map(([t, rs]) => {
+    const ordenadas = [...rs].sort((a, b) => distancia(t, a) - distancia(t, b))
+    return { t, ordenadas, melhor: distancia(t, ordenadas[0]) }
+  }).sort((a, b) => a.melhor - b.melhor)
+  const vaga = (t: TransacaoBruta, r: Recorrente) => `${r.id}|${t.data.slice(0, 7)}`
+  const donos = casar(opcoes, (o) => o.ordenadas.map((r) => vaga(o.t, r)))
+  return new Map([...donos].map(([chave, o]) => [o.t, o.ordenadas.find((r) => vaga(o.t, r) === chave)!]))
+}
+
+const podeSerReajuste = (a: number, b: number) => Math.abs(a - b) <= Math.max(a, b) * 0.5
+
+function cobraUmaVezPorMes(datas: string[]): boolean {
+  const meses = datas.map((d) => d.slice(0, 7)).sort()
+  return datas.length <= diffMes(meses[0], meses[meses.length - 1]) + 1
+}
+
+function cobrancaTipica<T>(cobrancas: T[], mesDaCobranca: (c: T) => string, valor: (c: T) => number): T {
+  const vezes = (c: T) => cobrancas.filter((o) => valor(o) === valor(c)).length
+  return [...cobrancas].sort((a, b) => vezes(b) - vezes(a) || mesDaCobranca(b).localeCompare(mesDaCobranca(a)))[0]
+}
+
+function separarCobrancas<T>(cobrancas: T[], mesDaCobranca: (c: T) => string, valor: (c: T) => number): { inicio: string; tipica: T; extras: T[] } {
+  const tipica = cobrancaTipica(cobrancas, mesDaCobranca, valor)
+  const diferenca = (c: T) => Math.abs(valor(c) - valor(tipica))
+  const regulares = cobrancas.filter((c) => podeSerReajuste(valor(c), valor(tipica))).sort((a, b) => diferenca(a) - diferenca(b))
+  const meses = regulares.map(mesDaCobranca).sort()
+  const [inicio, fim] = [meses[0], meses[meses.length - 1]]
+  const daAssinatura = new Set(casar(regulares, (c) => {
+    const mes = mesDaCobranca(c)
+    const vizinhos = parecido(valor(c), valor(tipica)) ? [addMes(mes, -1), addMes(mes, 1)] : []
+    return [mes, ...vizinhos].filter((m) => m >= inicio && m <= fim)
+  }).values())
+  return { inicio, tipica, extras: cobrancas.filter((c) => !daAssinatura.has(c)) }
+}
+
 export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] {
   const importados = jaImportados(trans, dados.lancamentos)
   const anteriores = categoriasAnteriores(dados)
-  const noArquivo = agruparPorNome(trans, (t) => ({ nome: t.descBase, mes: t.data.slice(0, 7), valor: t.valor }))
-  const jaSalvos = agruparPorNome(dados.lancamentos, (l) => ({ nome: l.descricao, mes: (l.dataOriginal ?? l.data).slice(0, 7), valor: l.valor, importHash: l.importHash }))
-  const sugestoes = new Map<string, string | undefined>()
+  const noArquivo = agruparPorNome(trans, (t) => ({ nome: t.descBase, mes: t.data.slice(0, 7), data: t.data, valor: t.valor }))
+  const jaSalvos = agruparPorNome(dados.lancamentos, (l) => ({ nome: l.descricao, mes: (l.dataOriginal ?? l.data).slice(0, 7), data: l.dataOriginal ?? l.data, valor: l.valor, importHash: l.importHash }))
+  const sugestoes = new Map<string, { categoriaId?: string; palpite: boolean }>()
   const comprasUsadas = new Set<string>()
+  const marcasDoArquivo = new Set<string | undefined>(trans.flatMap((t) => [t.hash, ...(t.outrasLeituras ?? []).map((o) => o.hash)]))
+  const palpitar = criarPalpiteiro(dados)
+  const sugerir = (t: TransacaoBruta) => {
+    const nome = reconhecerCategoria(t.descBase, t.categoriaBanco)
+    const podePalpitar = t.tipo === 'despesa' && (!nome || nome === 'Outros') && !categoriaJaEscolhida(t.descBase, dados, anteriores)
+    const palpite = podePalpitar ? palpitar(t.descBase) : undefined
+    return { categoriaId: palpite ?? sugerirCategoria(t.descBase, dados, t.categoriaBanco, anteriores), palpite: !!palpite }
+  }
+  const ehParcelaCerta = (t: TransacaoBruta) => !!t.parcela && !t.parcelaDuvidosa
+  const candidatas = new Map(trans
+    .filter((t) => t.tipo === 'despesa' && !ehParcelaCerta(t))
+    .map((t) => [t, dados.recorrentes.filter((r) => mesmaRecorrente(r, t))]))
+  const comNomeProprio = (t: TransacaoBruta) => candidatas.get(t)?.find((r) => !nomeGenerico(r.descricao))
+  const genericas = casarGenericas(new Map([...candidatas].filter(([t]) => !t.ignorarPadrao && !importados.has(t) && !comNomeProprio(t))))
   const linhas = trans.map((t): LinhaRevisao => {
     const n = normalizar(t.descBase)
-    const textos = JSON.stringify([t.descBase, t.categoriaBanco])
-    if (!sugestoes.has(textos)) sugestoes.set(textos, sugerirCategoria(t.descBase, dados, t.categoriaBanco, anteriores))
-    const categoriaId = sugestoes.get(textos)
+    const textos = JSON.stringify([t.descBase, t.categoriaBanco, t.tipo])
+    if (!sugestoes.has(textos)) sugestoes.set(textos, sugerir(t))
+    const { categoriaId, palpite } = sugestoes.get(textos)!
     let incluir = !t.ignorarPadrao
     let aviso = t.ignorarPadrao ? `Ignorado por padrão: ${t.ignorarPadrao}` : undefined
-    const parcelaCerta = !!t.parcela && !t.parcelaDuvidosa
+    const parcelaCerta = ehParcelaCerta(t)
     let acao: Acao = parcelaCerta ? 'parcelado' : 'avulso'
 
     const importado = importados.get(t)
     if (importado) { incluir = false; aviso = avisoDeRepetido('Já importado antes', t, importado.lancamento.valor, importado.leitura) }
 
     const mes = t.data.slice(0, 7)
-    const mesesPossiveis = Array.from({ length: (t.fonte === 'cartao' ? MESES_ATE_A_PRIMEIRA_FATURA : 1) + 1 }, (_, k) => addMes(mes, k))
-    const ativo = (r: Recorrente) => mesesPossiveis.some((m) => recorrenteAtivo(r, m))
-    const chave = n.split(/[^a-z0-9]+/).find((w) => w.length >= 4) ?? n
-    const recJa = dados.recorrentes.find((r) => {
-      const rn = normalizar(r.descricao)
-      return r.tipo !== 'receita' && (rn.includes(chave) || (rn.length >= 4 && n.includes(rn))) &&
-        parecido(r.valor, t.valor) && ativo(r)
-    }) ?? dados.recorrentes.find((r) => r.tipo !== 'receita' && ativo(r) &&
-      t.outrasLeituras?.some((o) => o.valor === r.valor && normalizar(o.descBase) === normalizar(r.descricao)))
-    if (incluir && t.tipo === 'despesa' && !parcelaCerta && recJa) { incluir = false; aviso = avisoDeRepetido(`Já cadastrada como recorrente (“${recJa.descricao}”)`, t, recJa.valor, t.outrasLeituras?.find((o) => o.valor === recJa.valor)) }
+    const parecidas = candidatas.get(t) ?? []
+    const recJa = comNomeProprio(t) ?? genericas.get(t)
+    if (incluir && recJa) { incluir = false; aviso = avisoDeRepetido(`Já cadastrada como recorrente (“${recJa.descricao}”)`, t, recJa.valor, t.outrasLeituras?.find((o) => o.valor === recJa.valor)) }
 
     let sugestaoAssinatura = false
-    if (t.tipo === 'despesa' && !parcelaCerta && !recJa) {
+    if (t.tipo === 'despesa' && !parcelaCerta && !parecidas.length) {
       const conhecida = ehAssinaturaConhecida(t.descBase)
-      const repeteNoArquivo = noArquivo.get(n)!.some((o) => o.mes !== mes && parecido(o.valor, t.valor))
-      const repeteAntes = jaSalvos.get(n)?.some((l) => l.importHash !== t.hash && l.mes !== mes && parecido(l.valor, t.valor))
-      sugestaoAssinatura = conhecida || repeteNoArquivo || !!repeteAntes
+      const iguais = [...noArquivo.get(n)!, ...(jaSalvos.get(n) ?? []).filter((l) => !marcasDoArquivo.has(l.importHash))].filter((o) => parecido(o.valor, t.valor))
+      const repeteTodoMes = iguais.some((o) => o.mes !== mes) && cobraUmaVezPorMes(iguais.map((o) => o.data))
+      sugestaoAssinatura = conhecida || (!nomeGenerico(t.descBase) && repeteTodoMes)
       if (sugestaoAssinatura && incluir) acao = 'assinatura'
     }
 
@@ -259,9 +322,10 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
       incluir = false
       aviso = 'Compra parcelada já cadastrada'
     }
+    if (incluir && parecidas.length) aviso = `Parecida com a recorrente “${parecidas[0].descricao}”, que já tem uma compra neste mês. Confira.`
     if (incluir && t.parcelaDuvidosa) aviso = `“${t.parcelaDuvidosa}” parece a data da compra, e não uma parcela. Se for parcelada, mude o tipo.`
 
-    return { id: uid(), t, incluir, acao, categoriaId, categoriaSugerida: categoriaId, aviso, sugestaoAssinatura }
+    return { id: uid(), t, incluir, acao, categoriaId, categoriaSugerida: categoriaId, aviso, sugestaoAssinatura, palpite }
   })
   return barrarComprasSalvas(linhas, dados.parcelados.filter((p) => !comprasUsadas.has(p.id)))
 }
@@ -317,7 +381,23 @@ export async function salvarImportacao(linhas: LinhaRevisao[], opts: { fonte: Fo
   const faturaDoCartao = fonte === 'cartao' ? mesFatura : undefined
   const mesCobranca = (t: TransacaoBruta) => faturaDoCartao || t.data.slice(0, 7)
 
+  const assinaturas = new Map<string, LinhaRevisao[]>()
   for (const l of sel) {
+    if (l.acao !== 'assinatura') continue
+    const nome = normalizar(l.t.descBase)
+    assinaturas.set(nome, [...(assinaturas.get(nome) ?? []), l])
+  }
+  const extras = new Set<LinhaRevisao>()
+  for (const linhasDaLoja of assinaturas.values()) {
+    const { inicio, tipica, extras: sobras } = separarCobrancas(linhasDaLoja, (l) => mesCobranca(l.t), (l) => l.t.valor)
+    for (const l of sobras) extras.add(l)
+    const { t, categoriaId } = tipica
+    if (!cat(categoriaId)) mesesSemCategoria.push(inicio)
+    recorrentes.push({ id: uid(), tipo: 'assinatura', descricao: t.descBase, valor: t.valor, frequencia: 'mensal', dia: faturaDoCartao ? venc : Number(t.data.slice(8, 10)), inicio, categoriaId: cat(categoriaId), contaId, pagos: {} })
+  }
+
+  for (const l of sel) {
+    if (l.acao === 'assinatura' && !extras.has(l)) continue
     const t = l.t
     const anotarSemCategoria = () => { if (!cat(l.categoriaId)) mesesSemCategoria.push(mesCobranca(t)) }
     if (l.acao === 'parcelado' && t.parcela) {
@@ -327,13 +407,6 @@ export async function salvarImportacao(linhas: LinhaRevisao[], opts: { fonte: Fo
       chavesParc.add(importKey)
       anotarSemCategoria()
       parcelados.push({ id: uid(), descricao: t.descBase, valorParcela: t.valor, parcelas: t.parcela.total, primeiroMes, categoriaId: cat(l.categoriaId), contaId, pagos: {}, importKey })
-    } else if (l.acao === 'assinatura') {
-      const n = normalizar(t.descBase)
-      const mes = mesCobranca(t)
-      const ja = recorrentes.find((r) => normalizar(r.descricao) === n)
-      if (ja) { if (mes < ja.inicio) ja.inicio = mes; continue }
-      anotarSemCategoria()
-      recorrentes.push({ id: uid(), tipo: 'assinatura', descricao: t.descBase, valor: t.valor, frequencia: 'mensal', dia: faturaDoCartao ? venc : Number(t.data.slice(8, 10)), inicio: mes, categoriaId: cat(l.categoriaId), contaId, pagos: {} })
     } else {
       anotarSemCategoria()
       lancamentos.push({
