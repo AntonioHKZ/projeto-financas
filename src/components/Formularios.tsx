@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { avisoDaEdicao, salvarItem } from '../lib/edicao'
 import { dataBR, hojeISO, mesDe, moeda, uid } from '../lib/format'
-import { dataDoRecorrente, pagoPadrao } from '../lib/mes'
+import { dataDoRecorrente, dividirTotal, pagoPadrao, totalDaCompra } from '../lib/mes'
 import type { Dados, Lancamento, Parcelado, Recorrente } from '../lib/types'
 import type { Edicao } from '../app/contexto'
 import { Campo, InputMoeda, Modal, SelectCategoria, SelectConta } from './ui'
@@ -86,14 +86,14 @@ function FormLancamento({ item, dados, fechar }: { item?: Lancamento; dados: Dad
 function FormParcelado({ item, dados, fechar }: { item?: Parcelado; dados: Dados; fechar: () => void }) {
   const cartao = dados.contas.find((c) => c.tipo === 'cartao')
   const [f, setF] = useState<Parcelado>(item ?? { id: uid(), descricao: '', valorParcela: 0, parcelas: 10, primeiroMes: mesDe(), pagos: {}, contaId: cartao?.id })
-  const [modo, setModo] = useState<'parcela' | 'total'>('parcela')
-  const [valor, setValor] = useState<number>(item?.valorParcela ?? 0)
+  const [modo, setModo] = useState<'parcela' | 'total'>(item?.valorPrimeira === undefined ? 'parcela' : 'total')
+  const [valor, setValor] = useState<number>(item ? (item.valorPrimeira === undefined ? item.valorParcela : totalDaCompra(item)) : 0)
   const [erro, setErro] = useState('')
-  const parcela = modo === 'total' ? Math.round(valor / (f.parcelas || 1)) : valor
+  const { valorParcela, valorPrimeira } = modo === 'total' ? dividirTotal(valor, f.parcelas || 1) : { valorParcela: valor }
   const salvar = async (e: FormEvent) => {
     e.preventDefault()
-    if (!f.descricao.trim() || !(parcela > 0) || f.parcelas < 1) return setErro('Preencha a descrição, o valor e o nº de parcelas.')
-    const aprendizado = await salvarItem('parcelados', { ...f, descricao: f.descricao.trim(), valorParcela: parcela, categoriaId: f.categoriaId || undefined, contaId: f.contaId || undefined })
+    if (!f.descricao.trim() || !(valorParcela > 0) || f.parcelas < 1) return setErro('Preencha a descrição, o valor e o nº de parcelas.')
+    const aprendizado = await salvarItem('parcelados', { ...f, descricao: f.descricao.trim(), valorParcela, valorPrimeira, categoriaId: f.categoriaId || undefined, contaId: f.contaId || undefined })
     avisar(avisoDaEdicao(item ? 'Alterações salvas.' : 'Salvo.', aprendizado))
     fechar()
   }
@@ -102,14 +102,14 @@ function FormParcelado({ item, dados, fechar }: { item?: Parcelado; dados: Dados
       <Campo label="Descrição" className="col-span-2"><input autoFocus className="input" value={f.descricao} onChange={(e) => setF({ ...f, descricao: e.target.value })} /></Campo>
       <Campo label="Informar" className="col-span-2">
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={modo === 'parcela' ? 'btn-primary' : 'btn-outline'} onClick={() => { if (modo === 'total') setValor(parcela); setModo('parcela') }}>Valor da parcela</button>
+          <button type="button" className={modo === 'parcela' ? 'btn-primary' : 'btn-outline'} onClick={() => { if (modo === 'total') setValor(valorParcela); setModo('parcela') }}>Valor da parcela</button>
           <button type="button" className={modo === 'total' ? 'btn-primary' : 'btn-outline'} onClick={() => { if (modo === 'parcela') setValor(valor * (f.parcelas || 1)); setModo('total') }}>Valor total</button>
         </div>
       </Campo>
       <Campo label={modo === 'total' ? 'Valor total' : 'Valor da parcela'}><InputMoeda valor={valor} onChange={setValor} /></Campo>
-      <Campo label="Nº de parcelas"><input type="number" min={1} max={120} className="input" value={f.parcelas} onChange={(e) => setF({ ...f, parcelas: Number(e.target.value) })} /></Campo>
+      <Campo label="Nº de parcelas"><input type="number" min={1} max={120} className="input" value={f.parcelas} onChange={(e) => setF({ ...f, parcelas: Math.trunc(Number(e.target.value)) })} /></Campo>
       <div className="col-span-2 rounded-lg bg-slate-100 px-3 py-2 text-center text-sm dark:bg-slate-800">
-        {parcela > 0 ? <><b>{f.parcelas}x de {moeda(parcela)}</b> · total {moeda(parcela * f.parcelas)}</> : 'Prévia aparece aqui'}
+        {valorParcela > 0 ? <><b>{valorPrimeira === undefined ? `${f.parcelas}x de ${moeda(valorParcela)}` : `1ª de ${moeda(valorPrimeira)} + ${f.parcelas - 1}x de ${moeda(valorParcela)}`}</b> · total {moeda(totalDaCompra({ valorParcela, valorPrimeira, parcelas: f.parcelas }))}</> : 'Prévia aparece aqui'}
       </div>
       <Campo label="Mês da 1ª parcela"><input type="month" className="input" value={f.primeiroMes} onChange={(e) => setF({ ...f, primeiroMes: e.target.value })} /></Campo>
       <Campo label="Cartão / conta"><SelectConta contas={dados.contas} value={f.contaId} onChange={(v) => setF({ ...f, contaId: v })} /></Campo>

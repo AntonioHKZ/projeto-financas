@@ -40,6 +40,7 @@ export interface Parcelado {
   id: string
   descricao: string
   valorParcela: Centavos
+  valorPrimeira?: Centavos
   parcelas: number
   primeiroMes: Mes
   categoriaId?: string

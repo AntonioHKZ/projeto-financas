@@ -4,16 +4,18 @@ import { useApp } from '../app/contexto'
 import { Cabecalho } from '../components/Cabecalho'
 import { Acoes, Barra, BadgeCategoria, Vazio } from '../components/ui'
 import { addMes, diffMes, mesDe, moeda, nomeMes } from '../lib/format'
-import { isPagoMapa, parcelaNoMes, ultimoMes } from '../lib/mes'
+import { isPagoMapa, parcelaNoMes, totalDaCompra, ultimoMes, valorDaParcela } from '../lib/mes'
 import { db } from '../lib/db'
 import { confirmar } from '../components/Dialogos'
 import type { Categoria, Dados, Parcelado } from '../lib/types'
 
 function info(p: Parcelado) {
-  let pagas = 0
-  for (let k = 0; k < p.parcelas; k++) if (isPagoMapa(p.pagos, addMes(p.primeiroMes, k))) pagas++
-  const restantes = p.parcelas - pagas
-  return { pagas, restantes, restante: restantes * p.valorParcela, fim: ultimoMes(p) }
+  let pagas = 0, restante = 0
+  for (let n = 1; n <= p.parcelas; n++) {
+    if (isPagoMapa(p.pagos, addMes(p.primeiroMes, n - 1))) pagas++
+    else restante += valorDaParcela(p, n)
+  }
+  return { pagas, restantes: p.parcelas - pagas, restante, fim: ultimoMes(p) }
 }
 
 type Compra = ReturnType<typeof info> & { p: Parcelado }
@@ -31,14 +33,14 @@ function Linha({ x, categoria, conta, editar }: { x: Compra; categoria?: Categor
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-[13px] text-slate-500"><BadgeCategoria cat={categoria} />{conta && <span>{conta}</span>}</div>
         </div>
         <p className="shrink-0 text-right">
-          <b className="font-semibold">{moeda(restantes ? restante : p.parcelas * p.valorParcela)}</b>
+          <b className="font-semibold">{moeda(restantes ? restante : totalDaCompra(p))}</b>
           <span className="block text-[13px] text-slate-500">{restantes ? 'falta pagar' : 'pago'}</span>
         </p>
         <div className="-my-1"><Acoes titulo={p.descricao} acoes={[{ nome: 'Editar', Icone: Pencil, fazer: editar }, { nome: 'Excluir', Icone: Trash2, fazer: excluir, perigo: true }]} /></div>
       </div>
       <div className="mb-1.5 mt-2"><Barra pct={(pagas / p.parcelas) * 100} /></div>
       <p className="flex flex-wrap justify-between gap-x-3 text-[13px] text-slate-500">
-        <span>{pagas} de {p.parcelas} pagas, {moeda(p.valorParcela)} cada</span>
+        <span>{pagas} de {p.parcelas} pagas, {moeda(p.valorParcela)} cada{p.valorPrimeira !== undefined && `, a 1ª de ${moeda(p.valorPrimeira)}`}</span>
         <span>{diffMes(mesDe(), fim) < 0 ? 'terminou' : 'termina'} em {nomeMes(fim).toLowerCase()}</span>
       </p>
     </li>
@@ -53,7 +55,7 @@ export default function Parcelados({ dados }: { dados: Dados }) {
   const quitados = lista.filter((x) => x.restantes === 0)
   const totalRestante = ativos.reduce((s, x) => s + x.restante, 0)
   const desteMes = dados.parcelados.filter((p) => parcelaNoMes(p, hoje))
-  const mensalAtual = desteMes.reduce((s, p) => s + p.valorParcela, 0)
+  const mensalAtual = desteMes.reduce((s, p) => s + valorDaParcela(p, parcelaNoMes(p, hoje)!), 0)
 
   const alivio = useMemo(() => {
     const m = new Map<string, { valor: number; nomes: string[] }>()

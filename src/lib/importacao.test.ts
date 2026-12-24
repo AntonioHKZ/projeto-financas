@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { analisar, aplicarCategoria, aprenderRegras, categoriasNovasDisponiveis, contarPorMes, ehNova, PREFIXO_NOVA } from './importacao'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { db } from './db'
+import { analisar, aplicarCategoria, aprenderRegras, categoriasNovasDisponiveis, contarPorMes, ehNova, PREFIXO_NOVA, salvarImportacao } from './importacao'
 import type { TransacaoBruta } from './importadores'
-import type { Categoria, Dados } from './types'
+import type { Categoria, Dados, Recorrente } from './types'
 
 const t = (descricao: string, extra: Partial<TransacaoBruta> = {}): TransacaoBruta => ({
   fonte: 'cartao', data: '2026-10-05', descricao, descBase: descricao, valor: 1990, tipo: 'despesa', hash: 'h-' + descricao, ...extra,
@@ -84,5 +85,31 @@ describe('corrigir categoria na revisão', () => {
 
   it('conta os itens sem categoria por mês, em ordem', () => {
     expect(contarPorMes(['2026-11', '2026-10', '2026-11'])).toEqual([{ mes: '2026-10', itens: 1 }, { mes: '2026-11', itens: 2 }])
+  })
+})
+
+describe('dia da assinatura importada', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const importar = async (fonte: 'cartao' | 'conta', mesFatura?: string) => {
+    vi.spyOn(db, 'transaction').mockImplementation(((...a: unknown[]) => (a[a.length - 1] as () => unknown)()) as never)
+    const gravar = vi.spyOn(db.recorrentes, 'bulkAdd').mockResolvedValue('' as never)
+    const dados: Dados = { ...vazio, contas: [{ id: 'c', nome: 'Cartão', tipo: fonte, cor: '#000000', diaVencimento: 12 }] }
+    const linhas = analisar([t('Netflix', { fonte, data: '2026-10-25' })], dados).map((l) => ({ ...l, acao: 'assinatura' as const, categoriaId: undefined }))
+    await salvarImportacao(linhas, { fonte, contaId: 'c', mesFatura, dados })
+    return gravar.mock.calls[0][0][0]
+  }
+  it('na fatura do cartão, cai no vencimento', async () => {
+    expect(await importar('cartao', '2026-11')).toMatchObject({ dia: 12, inicio: '2026-11' })
+  })
+  it('a mesma fatura não duplica a assinatura quando vence até dois meses depois da compra', async () => {
+    for (const mesFatura of ['2026-10', '2026-11', '2026-12']) {
+      const recorrentes = [(await importar('cartao', mesFatura)) as Recorrente]
+      const [linha] = analisar([t('Netflix', { data: '2026-10-28' })], { ...vazio, recorrentes })
+      expect(linha.incluir, mesFatura).toBe(false)
+      vi.restoreAllMocks()
+    }
+  })
+  it('no extrato da conta, fica no dia da compra', async () => {
+    expect(await importar('conta')).toMatchObject({ dia: 25, inicio: '2026-10' })
   })
 })

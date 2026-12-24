@@ -11,6 +11,20 @@ export function parcelaNoMes(p: Parcelado, m: Mes): number | null {
   return i >= 1 && i <= p.parcelas ? i : null
 }
 
+export function valorDaParcela(p: Pick<Parcelado, 'valorParcela' | 'valorPrimeira'>, n: number): number {
+  return n === 1 ? p.valorPrimeira ?? p.valorParcela : p.valorParcela
+}
+
+export function dividirTotal(total: number, parcelas: number): Pick<Parcelado, 'valorParcela' | 'valorPrimeira'> {
+  const valorParcela = Math.floor(total / parcelas)
+  const primeira = total - valorParcela * (parcelas - 1)
+  return { valorParcela, valorPrimeira: primeira === valorParcela ? undefined : primeira }
+}
+
+export function totalDaCompra(p: Pick<Parcelado, 'valorParcela' | 'valorPrimeira' | 'parcelas'>): number {
+  return valorDaParcela(p, 1) + p.valorParcela * (p.parcelas - 1)
+}
+
 export function ultimoMes(p: Parcelado): Mes {
   return addMes(p.primeiroMes, p.parcelas - 1)
 }
@@ -69,7 +83,7 @@ export function gerarMes(m: Mes, d: Pick<Dados, 'lancamentos' | 'parcelados' | '
       refId: p.id,
       tipo: 'despesa',
       descricao: p.descricao,
-      valor: p.valorParcela,
+      valor: valorDaParcela(p, n),
       data: dataNoMes(m, venc(p.contaId)),
       categoriaId: p.categoriaId,
       contaId: p.contaId,

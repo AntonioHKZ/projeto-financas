@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ehDiaUtil, enesimoDiaUtil, pascoa } from './diasUteis'
-import { dataDoRecorrente, gerarMes, recorrenteAtivo, recorrenteEncerrado } from './mes'
+import { dataDoRecorrente, dividirTotal, gerarMes, recorrenteAtivo, recorrenteEncerrado, totalDaCompra } from './mes'
 import { filtrarPorVisao, opcoesDeVisao, OUTRAS, TODOS, visaoValida } from './visao'
 import type { Dados, Recorrente } from './types'
 
@@ -103,5 +103,20 @@ describe('visão por banco', () => {
     expect(visaoValida(OUTRAS, opcoesDeVisao(semConta))).toBe(OUTRAS)
     expect(visaoValida(OUTRAS, opcoesDeVisao(comBanco))).toBe(TODOS)
     expect(visaoValida(TODOS, opcoesDeVisao(comBanco))).toBe(TODOS)
+  })
+})
+
+describe('compra parcelada pelo valor total', () => {
+  it('a soma das parcelas é sempre o total, com a sobra na primeira', () => {
+    expect(dividirTotal(10000, 3)).toEqual({ valorParcela: 3333, valorPrimeira: 3334 })
+    expect(dividirTotal(10000, 6)).toEqual({ valorParcela: 1666, valorPrimeira: 1670 })
+    expect(dividirTotal(10000, 4)).toEqual({ valorParcela: 2500, valorPrimeira: undefined })
+    for (const total of [1, 99, 10000, 123457])
+      for (let parcelas = 1; parcelas <= 24; parcelas++) expect(totalDaCompra({ ...dividirTotal(total, parcelas), parcelas })).toBe(total)
+  })
+  it('o mês da primeira parcela usa o valor dela e os outros não', () => {
+    const compra = { id: 'p', descricao: 'TV', ...dividirTotal(10000, 3), parcelas: 3, primeiroMes: '2026-11', pagos: {} }
+    const valores = ['2026-11', '2026-12', '2027-01', '2027-02'].map((m) => gerarMes(m, { lancamentos: [], recorrentes: [], contas: [], parcelados: [compra] }).map((i) => i.valor))
+    expect(valores).toEqual([[3334], [3333], [3333], []])
   })
 })

@@ -6,6 +6,8 @@ App web de finanças pessoais para responder, de um jeito simples, **"quanto eu 
 
 Reúne em um só lugar os gastos do dia a dia, as compras parceladas que ainda vão cair na fatura, as assinaturas e as contas fixas, com uma projeção dos próximos 12 meses. Funciona **offline e 100% no navegador**: seus dados nunca saem do seu computador.
 
+**[Abrir a demo](https://antoniohkz.github.io/projeto-financas/)** e escolher **Explorar com dados fictícios**. O que você cadastrar fica só no seu navegador; use a demo para conhecer o app, não para guardar suas contas.
+
 > Projeto pessoal em evolução. Acompanhe o histórico de commits para ver como ele vem crescendo.
 
 ## Funcionalidades

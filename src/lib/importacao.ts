@@ -223,7 +223,8 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
     if (importado) { incluir = false; aviso = avisoDeRepetido('Já importado antes', t, importado.lancamento.valor, importado.leitura) }
 
     const mes = t.data.slice(0, 7)
-    const ativo = (r: Recorrente) => recorrenteAtivo(r, mes) || recorrenteAtivo(r, addMes(mes, 1))
+    const mesesPossiveis = Array.from({ length: (t.fonte === 'cartao' ? MESES_ATE_A_PRIMEIRA_FATURA : 1) + 1 }, (_, k) => addMes(mes, k))
+    const ativo = (r: Recorrente) => mesesPossiveis.some((m) => recorrenteAtivo(r, m))
     const chave = n.split(/[^a-z0-9]+/).find((w) => w.length >= 4) ?? n
     const recJa = dados.recorrentes.find((r) => {
       const rn = normalizar(r.descricao)
@@ -304,7 +305,8 @@ export async function salvarImportacao(linhas: LinhaRevisao[], opts: { fonte: Fo
   const mesesSemCategoria: string[] = []
   const chavesParc = new Set(dados.parcelados.map((p) => p.importKey).filter(Boolean))
 
-  const mesCobranca = (t: TransacaoBruta) => (fonte === 'cartao' && mesFatura ? mesFatura : t.data.slice(0, 7))
+  const faturaDoCartao = fonte === 'cartao' ? mesFatura : undefined
+  const mesCobranca = (t: TransacaoBruta) => faturaDoCartao || t.data.slice(0, 7)
 
   for (const l of sel) {
     const t = l.t
@@ -322,14 +324,13 @@ export async function salvarImportacao(linhas: LinhaRevisao[], opts: { fonte: Fo
       const ja = recorrentes.find((r) => normalizar(r.descricao) === n)
       if (ja) { if (mes < ja.inicio) ja.inicio = mes; continue }
       anotarSemCategoria()
-      recorrentes.push({ id: uid(), tipo: 'assinatura', descricao: t.descBase, valor: t.valor, frequencia: 'mensal', dia: Number(t.data.slice(8, 10)), inicio: mes, categoriaId: cat(l.categoriaId), contaId, pagos: {} })
+      recorrentes.push({ id: uid(), tipo: 'assinatura', descricao: t.descBase, valor: t.valor, frequencia: 'mensal', dia: faturaDoCartao ? venc : Number(t.data.slice(8, 10)), inicio: mes, categoriaId: cat(l.categoriaId), contaId, pagos: {} })
     } else {
-      const cartao = fonte === 'cartao' && mesFatura
       anotarSemCategoria()
       lancamentos.push({
         id: uid(), tipo: t.tipo, descricao: t.descricao, valor: t.valor,
-        data: cartao ? dataNoMes(mesFatura!, venc) : t.data,
-        dataOriginal: cartao ? t.data : undefined,
+        data: faturaDoCartao ? dataNoMes(faturaDoCartao, venc) : t.data,
+        dataOriginal: faturaDoCartao ? t.data : undefined,
         categoriaId: cat(l.categoriaId), contaId, importHash: t.hash,
       })
     }
