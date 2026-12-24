@@ -167,27 +167,29 @@ describe('assinatura já cadastrada', () => {
     ({ id: descricao + valor, tipo: 'assinatura', descricao, valor, frequencia: 'mensal', dia: 5, inicio: '2026-09', pagos: {}, ...extra })
   const linha = (nome: string, valor: number, data = '2026-10-05') => t(nome, { valor, data, fonte: 'conta', hash: `${nome}${valor}${data}${Math.random()}` })
   const resultado = (linhas: TransacaoBruta[], recorrentes: Recorrente[]) => analisar(linhas, { ...vazio, recorrentes }).map((l) => [l.incluir, l.acao])
+  const daAssinatura = (linhas: TransacaoBruta[], recorrentes: Recorrente[]) => analisar(linhas, { ...vazio, recorrentes }).map((l) => !!l.recorrenteId)
 
-  it('com nome genérico, barra só uma compra por mês', () => {
+  it('com nome genérico, reconhece só uma compra por mês', () => {
     const linhas = [linha('Compra no débito', 5000), linha('Compra no débito', 5000), linha('Compra no débito', 5000, '2026-11-05')]
-    expect(resultado(linhas, [assinatura('Compra no débito', 5000)]).map(([incluir]) => incluir)).toEqual([false, true, false])
+    expect(daAssinatura(linhas, [assinatura('Compra no débito', 5000)])).toEqual([true, false, true])
   })
-  it('barra a compra de valor mais próximo, em qualquer ordem', () => {
+  it('reconhece a compra de valor mais próximo, em qualquer ordem', () => {
     const linhas = [linha('Compra no débito', 5100), linha('Compra no débito', 5000)]
-    expect(resultado(linhas, [assinatura('Compra no débito', 5000)]).map(([incluir]) => incluir)).toEqual([true, false])
+    expect(daAssinatura(linhas, [assinatura('Compra no débito', 5000)])).toEqual([false, true])
   })
-  it('duas assinaturas iguais barram duas compras', () => {
+  it('duas assinaturas iguais reconhecem duas compras', () => {
     const linhas = [linha('Compra no débito', 5000), linha('Compra no débito', 5000)]
-    expect(resultado(linhas, [assinatura('Compra no débito', 5000), assinatura('Compra no débito', 5000, { id: 'outra' })]).map(([incluir]) => incluir)).toEqual([false, false])
+    expect(daAssinatura(linhas, [assinatura('Compra no débito', 5000), assinatura('Compra no débito', 5000, { id: 'outra' })])).toEqual([true, true])
   })
   it('a segunda compra genérica entra como avulso e com aviso', () => {
     const linhas = analisar([linha('Compra no débito', 5000), linha('Compra no débito', 5000)], { ...vazio, recorrentes: [assinatura('Compra no débito', 5000)] })
     expect(linhas[1].acao).toBe('avulso')
     expect(linhas[1].aviso).toContain('já tem uma compra neste mês')
   })
-  it('com nome próprio, barra todas, mesmo quando o débito vira o mês', () => {
+  it('o débito que vira o mês é da assinatura, e a segunda cobrança do mês entra como avulso', () => {
     const linhas = [linha('Condominio Jardim', 80000, '2026-06-01'), linha('Condominio Jardim', 80000, '2026-06-30'), linha('Netflix', 4490), linha('Netflix', 4490)]
-    expect(resultado(linhas, [assinatura('Condominio Jardim', 80000, { inicio: '2026-01', dia: 30 }), assinatura('Netflix', 4490)]).map(([incluir]) => incluir)).toEqual([false, false, false, false])
+    expect(daAssinatura(linhas, [assinatura('Condominio Jardim', 80000, { inicio: '2026-01', dia: 30 }), assinatura('Netflix', 4490)])).toEqual([true, true, true, false])
+    expect(resultado(linhas, [assinatura('Netflix', 4490)])[3]).toEqual([true, 'avulso'])
   })
   it('compra genérica repetida em outro mês não vira assinatura', () => {
     expect(resultado([linha('Compra no débito', 5000), linha('Compra no débito', 5000, '2026-11-05')], [])).toEqual([[true, 'avulso'], [true, 'avulso']])

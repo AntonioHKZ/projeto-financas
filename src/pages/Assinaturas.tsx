@@ -64,6 +64,7 @@ export default function Assinaturas({ dados }: { dados: Dados }) {
                             <BadgeCategoria cat={dados.categorias.find((c) => c.id === r.categoriaId)} />
                             <span>{r.diaUtil ? `até o ${rotuloDiaUtil(r.dia)}` : `dia ${r.dia}`}{r.frequencia === 'anual' && `, todo ano em ${nomeMes(r.inicio).split(' ')[0].toLowerCase()}`}</span>
                             {conta && <span>{conta}</span>}
+                            {r.precosAntigos && <span>{moeda(r.precosAntigos.at(-1)!.valor)} até {nomeMes(r.precosAntigos.at(-1)!.ate).toLowerCase()}</span>}
                           </div>
                         </div>
                         <p className="shrink-0 text-right">

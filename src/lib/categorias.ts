@@ -64,13 +64,15 @@ export function regrasDepoisDeJuntar(regras: Regra[], manterId: string, outrosId
 }
 
 export async function juntarCategorias(manterId: string, outrosIds: string[]) {
-  await db.transaction('rw', [db.categorias, db.lancamentos, db.parcelados, db.recorrentes, db.regras], async () => {
+  await db.transaction('rw', [db.categorias, db.lancamentos, db.parcelados, db.recorrentes, db.regras, db.memoria], async () => {
     const manter = await db.categorias.get(manterId)
     if (!manter) throw new Error('A categoria que ficaria não existe mais.')
     const daOutra = (x: { categoriaId?: string }) => !!x.categoriaId && outrosIds.includes(x.categoriaId)
     await db.lancamentos.filter(daOutra).modify({ categoriaId: manterId })
     await db.parcelados.filter(daOutra).modify({ categoriaId: manterId })
     await db.recorrentes.filter(daOutra).modify({ categoriaId: manterId })
+    await db.memoria.filter(daOutra).modify({ categoriaId: manterId })
+    await db.memoria.filter((m) => !!m.palpitada && outrosIds.includes(m.palpitada)).modify({ palpitada: manterId })
     const { atualizar, apagar } = regrasDepoisDeJuntar(await db.regras.toArray(), manterId, outrosIds)
     await db.regras.bulkPut(atualizar)
     await db.regras.bulkDelete(apagar)

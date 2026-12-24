@@ -44,6 +44,10 @@ export function dataDoRecorrente(r: Recorrente, m: Mes): string {
   return r.diaUtil ? enesimoDiaUtil(m, r.dia, r.sabadoUtil ?? true) : dataNoMes(m, r.dia)
 }
 
+export function valorNoMes(r: Pick<Recorrente, 'valor' | 'precosAntigos'>, m: Mes): number {
+  return r.precosAntigos?.find((p) => m <= p.ate)?.valor ?? r.valor
+}
+
 export function custoMensal(r: Recorrente): number {
   return r.frequencia === 'anual' ? Math.round(r.valor / 12) : r.valor
 }
@@ -101,7 +105,7 @@ export function gerarMes(m: Mes, d: Pick<Dados, 'lancamentos' | 'parcelados' | '
       refId: r.id,
       tipo: r.tipo === 'receita' ? 'receita' : 'despesa',
       descricao: r.descricao,
-      valor: r.valor,
+      valor: valorNoMes(r, m),
       data: dataDoRecorrente(r, m),
       previsao: r.diaUtil ? `até o ${rotuloDiaUtil(r.dia)}` : undefined,
       categoriaId: r.categoriaId,

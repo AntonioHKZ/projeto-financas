@@ -5,8 +5,9 @@ import { Cabecalho } from '../components/Cabecalho'
 import { avisar, confirmar } from '../components/Dialogos'
 import { Campo, SelectCategoria, SelectConta } from '../components/ui'
 import { decodificar, gravarColunasLembradas, lembrarColunas, lerArquivo, lerColunasLembradas, parseComMapeamento, type ArquivoCSV, type ColunasLembradas, type Mapeamento, type ResultadoParse } from '../lib/importadores'
-import { analisar, aplicarCategoria, categoriasNovasDisponiveis, contaDestino, ehNova, PREFIXO_NOVA, salvarImportacao, type Acao, type LinhaRevisao, type ResumoImport } from '../lib/importacao'
-import { dataBR, moeda, nomeMes } from '../lib/format'
+import { analisar, aplicarCategoria, categoriasNovasDisponiveis, contaDestino, ehNova, PREFIXO_NOVA, reaplicarMudancas, salvarImportacao, type Acao, type LinhaRevisao, type ResumoImport } from '../lib/importacao'
+import { assinaturasAusentes } from '../lib/acompanhamento'
+import { addMes, dataBR, moeda, nomeMes } from '../lib/format'
 import { TODOS } from '../lib/visao'
 import type { Conta, Dados, Mes } from '../lib/types'
 
@@ -21,9 +22,11 @@ export default function Importar({ dados }: { dados: Dados }) {
   const [inicial, setInicial] = useState<Revisao>()
   const [res, setRes] = useState<ResultadoParse>()
   const [linhas, setLinhas] = useState<LinhaRevisao[]>([])
+  const [analise, setAnalise] = useState<LinhaRevisao[]>([])
   const [contaId, setContaId] = useState('')
   const [contaNova, setContaNova] = useState<Conta>()
   const [mesFatura, setMesFatura] = useState('')
+  const [manter, setManter] = useState<string[]>([])
   const [erro, setErro] = useState('')
   const [arrastando, setArrastando] = useState(false)
   const [feito, setFeito] = useState<ResumoImport>()
@@ -37,9 +40,12 @@ export default function Importar({ dados }: { dados: Dados }) {
     setReconhecido(colunas)
     const destino = contaDestino(r.fonte, dados.contas, r.banco)
     setContaNova('nova' in destino ? destino.nova : undefined)
-    const revisao = { linhas: analisar(r.transacoes, dados), contaId: 'nova' in destino ? destino.nova.id : destino.contaId, mesFatura: r.mesFatura ?? '' }
+    const contaInicial = 'nova' in destino ? destino.nova.id : destino.contaId
+    const revisao = { linhas: analisar(r.transacoes, dados, r.mesFatura, contaInicial), contaId: contaInicial, mesFatura: r.mesFatura ?? '' }
     setInicial(revisao)
+    setManter([])
     setLinhas(revisao.linhas)
+    setAnalise(revisao.linhas)
     setContaId(revisao.contaId)
     setMesFatura(revisao.mesFatura)
   }
@@ -82,6 +88,16 @@ export default function Importar({ dados }: { dados: Dados }) {
     setMapear(reconhecido && { ...reconhecido, ajustando: true })
   }
 
+  const trocarDestino = (conta: string, mes: Mes) => {
+    setContaId(conta)
+    setMesFatura(mes)
+    const anoIncompleto = !!mes && mes < '2000'
+    if (!res || !inicial || anoIncompleto) return
+    const novas = analisar(res.transacoes, dados, mes || undefined, conta || undefined)
+    setAnalise(novas)
+    setLinhas(reaplicarMudancas(novas, linhas, analise))
+  }
+
   const mudar = (id: string, m: Partial<LinhaRevisao>) => setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, ...m } : l)))
 
   const mudarCategoria = (id: string, categoriaId?: string) => {
@@ -110,9 +126,14 @@ export default function Importar({ dados }: { dados: Dados }) {
   const total = incluidas.reduce((s, l) => s + (l.t.tipo === 'despesa' ? l.t.valor : -l.t.valor), 0)
   const visiveis = useMemo(() => linhas.filter((l) => filtro === 'todos' || (filtro === 'incluidos') === l.incluir), [linhas, filtro])
 
+  const ausentes = useMemo(() => {
+    if (res?.fonte !== 'cartao') return []
+    return assinaturasAusentes(dados.recorrentes, new Set(linhas.flatMap((l) => l.recorrenteId ?? [])), contaId, mesFatura)
+  }, [res, linhas, dados.recorrentes, contaId, mesFatura])
+
   const salvar = async () => {
     if (!res) return
-    const r = await salvarImportacao(linhas, { fonte: res.fonte, contaId, contaNova, mesFatura: mesFatura || undefined, dados })
+    const r = await salvarImportacao(linhas, { fonte: res.fonte, contaId, contaNova, mesFatura: mesFatura || undefined, dados, encerrar: ausentes.map((r) => r.id).filter((id) => !manter.includes(id)) })
     setFeito(r)
     setContaNova(undefined)
     setRes(undefined)
@@ -131,6 +152,8 @@ export default function Importar({ dados }: { dados: Dados }) {
           <div className="flex-1 text-sm">
             <div>
               Importação concluída: <b>{feito.avulsos}</b> lançamentos, <b>{feito.parcelados}</b> parcelados, <b>{feito.assinaturas}</b> assinaturas
+              {feito.atualizadas > 0 && <> · <b>{feito.atualizadas}</b> já cadastrada(s) atualizada(s)</>}
+              {feito.encerradas > 0 && <> · <b>{feito.encerradas}</b> encerrada(s)</>}
               {feito.regras > 0 && <> · <b>{feito.regras}</b> regra(s) de categoria aprendida(s)</>}.
             </div>
             {feito.categoriasCriadas.length > 0 && <div className="mt-1 text-slate-500">Categorias criadas: {feito.categoriasCriadas.join(', ')}.</div>}
@@ -199,11 +222,11 @@ export default function Importar({ dados }: { dados: Dados }) {
           )}
           <div className="card mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div><span className="label">Arquivo</span><div className="truncate text-sm font-medium">{arquivo}</div><div className="text-xs text-slate-500">{res.formato}</div></div>
-            <div><span className="label">Lançar na conta / cartão</span><SelectConta contas={contaNova && !dados.contas.some((c) => c.id === contaNova.id) ? [...dados.contas, { ...contaNova, nome: `${contaNova.nome} (nova)` }] : dados.contas} value={contaId} onChange={setContaId} vazio="Escolha…" /></div>
+            <div><span className="label">Lançar na conta / cartão</span><SelectConta contas={contaNova && !dados.contas.some((c) => c.id === contaNova.id) ? [...dados.contas, { ...contaNova, nome: `${contaNova.nome} (nova)` }] : dados.contas} value={contaId} onChange={(conta) => trocarDestino(conta, mesFatura)} vazio="Escolha…" /></div>
             {res.fonte === 'cartao' ? (
               <div>
                 <span className="label">Mês da fatura (vencimento)</span>
-                <input type="month" className="input" value={mesFatura} onChange={(e) => setMesFatura(e.target.value)} />
+                <input type="month" className="input" value={mesFatura} onChange={(e) => trocarDestino(contaId, e.target.value)} />
                 <div className="mt-0.5 text-xs text-slate-500">As compras entram no extrato de {mesFatura ? nomeMes(mesFatura) : '—'}.</div>
               </div>
             ) : <div />}
@@ -224,6 +247,20 @@ export default function Importar({ dados }: { dados: Dados }) {
                 <span className="text-slate-500"> Se não quiser alguma, troque a categoria dos itens marcados em verde.</span>
               </div>
             </div>
+          )}
+
+          {ausentes.length > 0 && (
+            <fieldset className="card mb-3 text-sm">
+              <legend className="sr-only">Assinaturas que não apareceram</legend>
+              <p className="font-semibold">Não {ausentes.length === 1 ? 'apareceu' : 'apareceram'} nesta fatura</p>
+              <p className="text-slate-500">O que ficar marcado é encerrado, com a última cobrança em {nomeMes(addMes(mesFatura, -1)).toLowerCase()}. O histórico continua.</p>
+              {ausentes.map((r) => (
+                <label key={r.id} className="flex min-h-11 items-center gap-2">
+                  <input type="checkbox" checked={!manter.includes(r.id)} onChange={(e) => setManter((m) => (e.target.checked ? m.filter((id) => id !== r.id) : [...m, r.id]))} />
+                  Encerrar {r.descricao}, {moeda(r.valor)} por mês
+                </label>
+              ))}
+            </fieldset>
           )}
 
           <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
@@ -254,7 +291,9 @@ export default function Importar({ dados }: { dados: Dados }) {
                       <div>{l.t.descricao}</div>
                       {l.t.categoriaBanco && <div className="text-xs text-slate-400">no banco: {l.t.categoriaBanco}</div>}
                       {l.aviso && <div className="text-xs text-amber-600">{l.aviso}</div>}
-                      {l.incluir && l.palpite && <div className="text-xs text-slate-500">Categoria por palpite, parecida com outras lojas suas. Confira.</div>}
+                      {l.incluir && l.recorrenteId && l.acao === 'avulso' && <div className="text-xs text-amber-600">O mês vai somar esta compra e também a assinatura.</div>}
+                      {l.incluir && l.nota && l.acao === 'assinatura' && <div className="text-xs text-slate-500">{l.nota}</div>}
+                      {l.incluir && l.palpite && <div className="text-xs text-slate-500">Categoria por palpite, pelo nome parecido. Confira.</div>}
                       {l.sugestaoAssinatura && l.acao !== 'assinatura' && <div className="text-xs text-indigo-500">Parece assinatura</div>}
                     </td>
                     <td className={`whitespace-nowrap p-3 text-right font-medium ${l.t.tipo === 'receita' ? 'text-emerald-600' : ''}`}>{l.t.tipo === 'receita' ? '+' : ''}{moeda(l.t.valor)}</td>

@@ -36,7 +36,7 @@ describe('palavras-chave do estabelecimento', () => {
     for (const [desc, esperado] of casos) expect([desc, reconhecerCategoria(desc)]).toEqual([desc, esperado])
   })
   it('não força categoria em nome apenas parecido', () => {
-    for (const desc of ['Amazonas Pecas', 'Claudete Modas', 'Restauracao de Moveis', 'Novo Hamburgo Calcados', 'Paola Souza', 'Filial Centro', 'Imposto Federal', 'Maxwell Silva', 'Pix enviado Joao Paes', 'Paes Advogados', 'Sulamericana Moveis', 'Hospitalidade Eventos', 'Pix Ana Pizzatto']) {
+    for (const desc of ['Amazonas Pecas', 'Claudete Modas', 'Restauracao de Moveis', 'Novo Hamburgo Moveis', 'Paola Souza', 'Filial Centro', 'Imposto Federal', 'Maxwell Silva', 'Pix enviado Joao Paes', 'Paes Advogados', 'Sulamericana Moveis', 'Hospitalidade Eventos', 'Pix Ana Pizzatto']) {
       expect([desc, reconhecerCategoria(desc)]).toEqual([desc, undefined])
     }
   })

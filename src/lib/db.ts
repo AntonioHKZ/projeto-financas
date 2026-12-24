@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Categoria, Conta, Lancamento, Parcelado, Recorrente, Regra, Dados } from './types'
+import type { Categoria, Conta, Lancamento, Parcelado, Recorrente, Regra, Dados, LojaLembrada } from './types'
 import { uid } from './format'
+import { memoriaInicial } from './memoria'
 import { esquecerColunas } from './importadores/colunasLembradas'
 
 export const db = new Dexie('financas') as Dexie & {
@@ -10,6 +11,7 @@ export const db = new Dexie('financas') as Dexie & {
   parcelados: EntityTable<Parcelado, 'id'>
   recorrentes: EntityTable<Recorrente, 'id'>
   regras: EntityTable<Regra, 'id'>
+  memoria: EntityTable<LojaLembrada, 'loja'>
 }
 
 db.version(1).stores({
@@ -29,6 +31,11 @@ db.version(2).stores({}).upgrade(async (tx) => {
   await tx.table('categorias').toCollection().modify((k) => { if (k.limite) k.limite = c(k.limite) })
 })
 
+db.version(3).stores({ memoria: 'loja, categoriaId' }).upgrade(async (tx) => {
+  const [lancamentos, parcelados, recorrentes, regras] = await Promise.all(['lancamentos', 'parcelados', 'recorrentes', 'regras'].map((t) => tx.table(t).toArray()))
+  await tx.table('memoria').bulkPut(memoriaInicial({ lancamentos, parcelados, recorrentes, regras }))
+})
+
 export const VERSAO_BACKUP = 2
 
 export function migrarBackup(d: any): Partial<Dados> {
@@ -42,7 +49,7 @@ export function migrarBackup(d: any): Partial<Dados> {
   }
 }
 
-export const TABELAS = ['categorias', 'contas', 'lancamentos', 'parcelados', 'recorrentes', 'regras'] as const
+export const TABELAS = ['categorias', 'contas', 'lancamentos', 'parcelados', 'recorrentes', 'regras', 'memoria'] as const
 
 export const CATEGORIAS_PADRAO: Omit<Categoria, 'id'>[] = [
   { nome: 'Alimentação', emoji: '🍔', cor: '#f97316' },
@@ -81,10 +88,12 @@ export async function exportarTudo(): Promise<Dados> {
     parcelados: await db.parcelados.toArray(),
     recorrentes: await db.recorrentes.toArray(),
     regras: await db.regras.toArray(),
+    memoria: await db.memoria.toArray(),
   }
 }
 
-export async function substituirTudo(d: Partial<Dados>) {
+export async function substituirTudo(novos: Partial<Dados>) {
+  const d = { ...novos, memoria: Array.isArray(novos.memoria) ? novos.memoria : memoriaInicial(novos) }
   await db.transaction('rw', TABELAS.map((t) => db[t]), async () => {
     for (const t of TABELAS) {
       await db[t].clear()

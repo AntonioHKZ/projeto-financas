@@ -102,7 +102,8 @@ describe('marcas com linhas repetidas e coluna trocada', () => {
     const parcelados: Parcelado[] = [{ id: 'p', descricao: 'Sofá', valorParcela: 20000, parcelas: 5, primeiroMes: '2026-10', pagos: {}, importKey: 'compra parcelada|20000|5|2026-10' }]
     const recorrentes: Recorrente[] = [{ id: 'r', tipo: 'assinatura', descricao: 'Compra à vista', valor: 3000, frequencia: 'mensal', dia: 4, inicio: '2026-11', pagos: {} }]
     expect(novos(ts, {})).toHaveLength(2)
-    expect(novos(ts, { parcelados, recorrentes })).toEqual([])
+    const revisao = analisar(ts, { ...vazio, parcelados, recorrentes })
+    expect(revisao.map((l) => [l.incluir, l.recorrenteId])).toEqual([[false, undefined], [true, 'r']])
   })
 })
 

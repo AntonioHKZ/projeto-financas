@@ -4,10 +4,11 @@ import { Cabecalho } from '../components/Cabecalho'
 import { aplicarDestaque, aplicarTema, CORES_DESTAQUE, destaqueAtual, temaAtual } from '../app/tema'
 import { apagarTudo, CATEGORIAS_PADRAO, criarSugestoes, db, exportarTudo, migrarBackup, substituirTudo, VERSAO_BACKUP } from '../lib/db'
 import { categoriaComMesmoNome, categoriaParaSugestao, categoriasRepetidas, juntarCategorias, mudancaDeNome, nomeLivre, usoDaCategoria } from '../lib/categorias'
+import { lojaDe, placarDosPalpites } from '../lib/memoria'
 import { PALAVRAS } from '../lib/categorizacao'
 import { carregarExemplo } from '../lib/exemplo'
 import { hojeISO, uid, type Centavos } from '../lib/format'
-import type { Categoria, Conta, Dados, Regra } from '../lib/types'
+import type { Categoria, Conta, Dados, LojaLembrada, Regra } from '../lib/types'
 import { InputMoeda } from '../components/ui'
 import { SeletorEmoji } from '../components/SeletorEmoji'
 import { avisar, confirmar } from '../components/Dialogos'
@@ -146,7 +147,7 @@ function Categorias({ dados }: { dados: Dados }) {
   const repetidas = categoriasRepetidas(dados)
   const excluir = async (c: Categoria) => {
     const uso = usoDaCategoria(c.id, dados)
-    const aprendidas = dados.regras.filter((r) => r.categoriaId === c.id).length
+    const aprendidas = new Set([...dados.regras.filter((r) => r.categoriaId === c.id).map((r) => lojaDe(r.contem)), ...(dados.memoria ?? []).filter((m) => m.categoriaId === c.id).map((m) => m.loja)]).size
     if (await confirmar({
       titulo: `Excluir a categoria ${c.emoji} ${c.nome}?`,
       mensagem: [
@@ -157,6 +158,7 @@ function Categorias({ dados }: { dados: Dados }) {
     })) {
       await db.categorias.delete(c.id)
       await db.regras.where('id').anyOf(dados.regras.filter((r) => r.categoriaId === c.id).map((r) => r.id)).delete()
+      await db.memoria.where('categoriaId').equals(c.id).delete()
     }
   }
   return (
@@ -253,6 +255,7 @@ function CategoriasAutomaticas({ dados }: { dados: Dados }) {
         </div>
       </div>
       <Aprendidas dados={dados} />
+      <Lembradas dados={dados} />
     </section>
   )
 }
@@ -273,6 +276,7 @@ function Aprendidas({ dados }: { dados: Dados }) {
     })
     if (!ok) { botao.focus(); return }
     await db.regras.delete(regra.id)
+    await db.memoria.delete(lojaDe(regra.contem))
     titulo.current?.focus()
     avisar('Pronto, o app esqueceu.')
   }
@@ -302,6 +306,69 @@ function Aprendidas({ dados }: { dados: Dados }) {
       )}
       {regras.length > REGRAS_VISIVEIS && (
         <button className="btn-ghost -ml-3 mt-1 min-h-11" aria-expanded={verTodas} onClick={() => setVerTodas(!verTodas)}>{verTodas ? 'Mostrar menos' : `Ver todas (${regras.length})`}</button>
+      )}
+    </div>
+  )
+}
+
+function resumoDosPalpites(memoria: LojaLembrada[]): string {
+  const { certos, errados } = placarDosPalpites(memoria)
+  if (!certos && !errados) return ''
+  return ` Palpites até agora: ${certos} ${certos === 1 ? 'mantido' : 'mantidos'} e ${errados} ${errados === 1 ? 'corrigido' : 'corrigidos'} por você.`
+}
+
+function Lembradas({ dados }: { dados: Dados }) {
+  const [aberta, setAberta] = useState(false)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  const memoria = dados.memoria ?? []
+  const comRegra = new Set(dados.regras.map((r) => lojaDe(r.contem)))
+  const lojas = memoria
+    .filter((m) => !comRegra.has(m.loja))
+    .map((m) => ({ ...m, categoria: dados.categorias.find((c) => c.id === m.categoriaId) }))
+    .filter((m) => m.categoria)
+    .sort((a, b) => a.loja.localeCompare(b.loja, 'pt-BR'))
+
+  const esquecer = async (loja: string) => {
+    await db.memoria.delete(loja)
+    titulo.current?.focus()
+    avisar(`“${loja}” saiu da memória.`)
+  }
+  const esquecerTodas = async () => {
+    if (!(await confirmar({ titulo: 'Limpar a memória de lojas?', mensagem: 'Os itens já salvos e as suas correções acima não mudam. O app volta a aprender nas próximas importações.', acao: 'Limpar', perigo: true }))) return
+    await db.memoria.clear()
+    titulo.current?.focus()
+    avisar('Memória limpa.')
+  }
+
+  return (
+    <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+      <h3 ref={titulo} tabIndex={-1} className="mb-1 text-sm font-semibold outline-none">Memória de lojas</h3>
+      <p className="text-sm text-slate-500 dark:text-slate-400">
+        {lojas.length === 0
+          ? 'Vazia por enquanto. A cada fatura importada, o app guarda as lojas e usa isso para dar palpites melhores.'
+          : `O app lembra a categoria de ${lojas.length === 1 ? 'mais 1 loja' : `mais ${lojas.length} lojas`} e usa isso para dar palpites.${resumoDosPalpites(memoria)}`}
+      </p>
+      {lojas.length > 0 && (
+        <>
+          <button className="btn-ghost -ml-3 mt-1 min-h-11" aria-expanded={aberta} aria-controls="lojas-lembradas" onClick={() => setAberta(!aberta)}>
+            <ChevronDown size={16} className={`transition-transform ${aberta ? 'rotate-180' : ''}`} /> {aberta ? 'Esconder as lojas' : 'Ver as lojas'}
+          </button>
+          <div id="lojas-lembradas" hidden={!aberta}>
+            <ul className="grid gap-x-6 @2xl:grid-cols-2">
+              {lojas.map((m) => (
+                <li key={m.loja} className="flex items-center gap-2 border-b border-slate-100 py-0.5 text-sm dark:border-slate-800">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    “{m.loja}” <span aria-hidden="true">→</span><span className="sr-only">vai para</span>{' '}
+                    <b className="font-medium">{m.categoria!.emoji} {m.categoria!.nome}</b>
+                    {m.origem === 'palpite' && <span className="text-slate-500 dark:text-slate-400"> (palpite)</span>}
+                  </span>
+                  <button className="btn-icone hover:!text-rose-500" aria-label={`Esquecer ${m.loja}`} title="Esquecer" onClick={() => esquecer(m.loja)}><Trash2 size={15} /></button>
+                </li>
+              ))}
+            </ul>
+            <button className="btn-ghost -ml-3 mt-1 min-h-11" onClick={esquecerTodas}><Trash2 size={16} /> Limpar a memória</button>
+          </div>
+        </>
       )}
     </div>
   )

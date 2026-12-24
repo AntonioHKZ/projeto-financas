@@ -2,6 +2,8 @@ import { categoriaPorPalavra, PALAVRAS } from './categorizacao'
 import { db } from './db'
 import { chaveDaLoja } from './descricao'
 import { aprenderRegras, regraCombina } from './importacao'
+import { hojeISO } from './format'
+import { lembrar } from './memoria'
 import { extrairParcela } from './importadores/util'
 import { NOME_DE_PESSOA, OPERACAO, palavrasDaChave, pareceFraseDoBanco, TIPO_DE_LUGAR } from './palavras'
 import type { EntityTable } from 'dexie'
@@ -54,9 +56,15 @@ export interface Aprendizado { loja: string; categoria: string }
 
 export async function salvarItem<T extends TabelaDeItens>(tabela: T, item: Dados[T][number]): Promise<Aprendizado | undefined> {
   const itens = db[tabela] as unknown as EntityTable<ItemComCategoria, 'id'>
-  return db.transaction('rw', [db.lancamentos, db.parcelados, db.recorrentes, db.categorias, db.regras], async () => {
+  return db.transaction('rw', [db.lancamentos, db.parcelados, db.recorrentes, db.categorias, db.regras, db.memoria], async () => {
     const anterior = await itens.get(item.id)
     await itens.put(item)
+    const mudouCategoria = !!item.categoriaId && item.categoriaId !== anterior?.categoriaId
+    const ehDespesa = (item as { tipo?: string }).tipo !== 'receita'
+    if (mudouCategoria && ehDespesa) {
+      const lembranca = { descricao: nomeNoBanco(anterior?.descricao ?? item.descricao), categoriaId: item.categoriaId!, origem: 'voce' as const, data: hojeISO() }
+      await db.memoria.bulkPut(lembrar(await db.memoria.toArray(), [lembranca]))
+    }
     if (!anterior || !item.categoriaId || item.categoriaId === anterior.categoriaId) return undefined
     const [lancamentos, parcelados, recorrentes, categorias, regras] = await Promise.all([
       db.lancamentos.toArray(), db.parcelados.toArray(), db.recorrentes.toArray(), db.categorias.toArray(), db.regras.toArray(),

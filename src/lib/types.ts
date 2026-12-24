@@ -52,6 +52,8 @@ export interface Parcelado {
 
 export type TipoRecorrente = 'assinatura' | 'fixa' | 'receita'
 
+export interface PrecoAntigo { ate: Mes; valor: Centavos }
+
 export interface Recorrente {
   id: string
   tipo: TipoRecorrente
@@ -63,6 +65,9 @@ export interface Recorrente {
   sabadoUtil?: boolean
   inicio: Mes
   fim?: Mes
+  precosAntigos?: PrecoAntigo[]
+  cobrancas?: Record<Mes, string>
+  nomeNoBanco?: string
   categoriaId?: string
   contaId?: string
   pagos: Record<Mes, boolean>
@@ -72,6 +77,17 @@ export interface Regra {
   id: string
   contem: string
   categoriaId: string
+}
+
+export type OrigemDaMemoria = 'voce' | 'app' | 'palpite'
+
+export interface LojaLembrada {
+  loja: string
+  categoriaId: string
+  origem: OrigemDaMemoria
+  vezes: number
+  ultima: string
+  palpitada?: string
 }
 
 export type Origem = 'avulso' | 'parcela' | 'recorrente'
@@ -102,4 +118,5 @@ export interface Dados {
   parcelados: Parcelado[]
   recorrentes: Recorrente[]
   regras: Regra[]
+  memoria?: LojaLembrada[]
 }
