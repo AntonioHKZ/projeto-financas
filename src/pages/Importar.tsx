@@ -1,17 +1,19 @@
 import { useMemo, useRef, useState } from 'react'
 import { FileUp, ShieldCheck, Info, CheckCircle2, Landmark, ArrowRight, Tags } from 'lucide-react'
-import { useApp } from '../app/contexto'
+import { SEM_CATEGORIA, useApp } from '../app/contexto'
 import { Cabecalho } from '../components/Cabecalho'
+import { avisar } from '../components/Dialogos'
 import { Campo, SelectCategoria, SelectConta } from '../components/ui'
 import { decodificar, lerArquivo, parseComMapeamento, type Mapeamento, type ResultadoParse } from '../lib/importadores'
-import { analisar, categoriasNovasDisponiveis, contaDestino, ehNova, PREFIXO_NOVA, salvarImportacao, type Acao, type LinhaRevisao, type ResumoImport } from '../lib/importacao'
+import { analisar, aplicarCategoria, categoriasNovasDisponiveis, contaDestino, ehNova, PREFIXO_NOVA, salvarImportacao, type Acao, type LinhaRevisao, type ResumoImport } from '../lib/importacao'
 import { dataBR, moeda, nomeMes } from '../lib/format'
-import type { Conta, Dados } from '../lib/types'
+import { TODOS } from '../lib/visao'
+import type { Conta, Dados, Mes } from '../lib/types'
 
 interface EstadoMapear { linhas: string[][]; map: Mapeamento; banco: string; nomeArquivo?: string }
 
 export default function Importar({ dados }: { dados: Dados }) {
-  const { ir, setMes } = useApp()
+  const { ir, setMes, setVisao } = useApp()
   const [arquivo, setArquivo] = useState<string>()
   const [mapear, setMapear] = useState<EstadoMapear>()
   const [res, setRes] = useState<ResultadoParse>()
@@ -61,6 +63,19 @@ export default function Importar({ dados }: { dados: Dados }) {
 
   const mudar = (id: string, m: Partial<LinhaRevisao>) => setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, ...m } : l)))
 
+  const mudarCategoria = (id: string, categoriaId?: string) => {
+    const r = aplicarCategoria(linhas, id, categoriaId)
+    setLinhas(r.linhas)
+    if (r.iguais) avisar(r.iguais === 1 ? 'Categoria aplicada a mais 1 item igual.' : `Categoria aplicada a mais ${r.iguais} itens iguais.`)
+  }
+
+  const verImportados = (mes?: Mes, categoriaId?: string) => {
+    if (mes) setMes(mes)
+    setVisao(TODOS)
+    ir('extrato', { categoriaId })
+  }
+  const totalSemCategoria = feito?.semCategoria.reduce((s, m) => s + m.itens, 0) ?? 0
+
   const categoriasRevisao = useMemo(() => [
     ...dados.categorias,
     ...categoriasNovasDisponiveis(dados.categorias).map((c) => ({ ...c, nome: `${c.nome} (nova)` })),
@@ -98,8 +113,18 @@ export default function Importar({ dados }: { dados: Dados }) {
               {feito.regras > 0 && <> · <b>{feito.regras}</b> regra(s) de categoria aprendida(s)</>}.
             </div>
             {feito.categoriasCriadas.length > 0 && <div className="mt-1 text-slate-500">Categorias criadas: {feito.categoriasCriadas.join(', ')}.</div>}
+            {totalSemCategoria > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-amber-600">{totalSemCategoria === 1 ? '1 item ficou sem categoria.' : `${totalSemCategoria} itens ficaram sem categoria.`}</span>
+                {feito.semCategoria.map((m) => (
+                  <button key={m.mes} className="btn-outline !py-1" onClick={() => verImportados(m.mes, SEM_CATEGORIA)}>
+                    <Tags size={14} /> Categorizar agora{feito.semCategoria.length > 1 && ` · ${nomeMes(m.mes, true)} (${m.itens})`}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          <button className="btn-primary" onClick={() => { if (feito.mesPrincipal) setMes(feito.mesPrincipal); ir('extrato') }}>Ver extrato</button>
+          <button className="btn-primary" onClick={() => verImportados(feito.mesPrincipal)}>Ver extrato</button>
         </div>
       )}
 
@@ -178,7 +203,7 @@ export default function Importar({ dados }: { dados: Dados }) {
               </button>
             ))}
             <span className="ml-auto flex items-center gap-1 text-xs text-slate-500">
-              <Info size={14} /> Categorias marcadas como “(nova)” só são criadas se você importar. Mudar uma categoria vira regra para as próximas importações.
+              <Info size={14} /> Categorias marcadas como “(nova)” só são criadas se você importar. Mudar uma categoria corrige os itens iguais deste arquivo e vira regra para as próximas importações.
             </span>
           </div>
 
@@ -209,7 +234,7 @@ export default function Importar({ dados }: { dados: Dados }) {
                         {l.t.tipo === 'despesa' && !l.t.parcela && <option value="assinatura">Assinatura (todo mês)</option>}
                       </select>
                     </td>
-                    <td className="w-52 p-3"><SelectCategoria categorias={categoriasRevisao} value={l.categoriaId} onChange={(v) => mudar(l.id, { categoriaId: v || undefined })} className={ehNova(l.categoriaId) ? '!border-emerald-500/60' : ''} /></td>
+                    <td className="w-52 p-3"><SelectCategoria categorias={categoriasRevisao} value={l.categoriaId} onChange={(v) => mudarCategoria(l.id, v || undefined)} className={ehNova(l.categoriaId) ? '!border-emerald-500/60' : ''} /></td>
                   </tr>
                 ))}
               </tbody>

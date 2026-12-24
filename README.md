@@ -31,10 +31,12 @@ Reúne em um só lugar os gastos do dia a dia, as compras parceladas que ainda v
 - Arraste o arquivo exportado pelo seu banco e revise antes de salvar
 - Parcelas viram compras parceladas automaticamente; reimportar não duplica nada
 - Sugere a categoria de cada item pelo nome da loja ou pela categoria que o próprio banco informa, cria as que faltam e aprende com as suas correções
+- Corrigir a categoria de um item corrige os iguais do mesmo arquivo; no fim, o app avisa o que ficou sem categoria
 
 **Personalização**
 - Tema claro/escuro e cor de destaque
 - Categorias (emoji, cor, limite mensal), contas e cartões
+- Avisa quando uma categoria repete o nome de outra ("uber", "UBER", "Úber") e junta as duas em uma só
 - Backup e restauração em JSON
 
 ## Importação: bancos e formatos

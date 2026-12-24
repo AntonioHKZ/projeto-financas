@@ -3,6 +3,7 @@ import { Moon, Sun, Plus, Trash2, Download, Upload, Sparkles, AlertTriangle } fr
 import { Cabecalho } from '../components/Cabecalho'
 import { aplicarDestaque, aplicarTema, CORES_DESTAQUE, destaqueAtual, temaAtual } from '../app/tema'
 import { apagarTudo, criarSugestoes, db, exportarTudo, migrarBackup, substituirTudo, VERSAO_BACKUP } from '../lib/db'
+import { categoriaComMesmoNome, categoriasRepetidas, juntarCategorias, nomeLivre, usoDaCategoria } from '../lib/categorias'
 import { carregarExemplo } from '../lib/exemplo'
 import { hojeISO, uid, type Centavos } from '../lib/format'
 import type { Categoria, Conta, Dados } from '../lib/types'
@@ -101,8 +102,37 @@ export default function Personalizar({ dados }: { dados: Dados }) {
 
 function Categorias({ dados }: { dados: Dados }) {
   const salvar = (c: Categoria, mud: Partial<Categoria>) => db.categorias.update(c.id, mud)
+  const juntar = async (manter: Categoria, outras: Categoria[]) => {
+    const ids = outras.map((c) => c.id)
+    const itens = ids.reduce((s, id) => s + usoDaCategoria(id, dados), 0)
+    const regras = dados.regras.filter((r) => ids.includes(r.categoriaId)).length
+    const ok = await confirmar({
+      titulo: `Juntar em ${manter.emoji} ${manter.nome}?`,
+      mensagem: <>
+        Já existe uma categoria com esse nome. {outras.map((c) => `${c.emoji} ${c.nome}`).join(', ')} {outras.length === 1 ? 'deixa' : 'deixam'} de existir, e tudo passa para <b>{manter.emoji} {manter.nome}</b>: {itens} {itens === 1 ? 'item' : 'itens'} e {regras} {regras === 1 ? 'regra' : 'regras'}. Não dá para desfazer.
+      </>,
+      acao: 'Juntar', cancelar: 'Voltar', perigo: true,
+    })
+    if (!ok) return false
+    try {
+      await juntarCategorias(manter.id, ids)
+      avisar(`Tudo agora está em ${manter.emoji} ${manter.nome}.`)
+      return true
+    } catch {
+      avisar('Não consegui juntar as categorias. Nada foi alterado.', 'erro')
+      return false
+    }
+  }
+  const renomear = async (c: Categoria, campo: HTMLInputElement) => {
+    const nome = campo.value.trim()
+    if (nome === c.nome) return
+    const igual = nome ? categoriaComMesmoNome(nome, dados.categorias, c.id) : undefined
+    if (!nome || (igual && !(await juntar(igual, [c])))) { campo.value = c.nome; return }
+    if (!igual) await salvar(c, { nome })
+  }
+  const repetidas = categoriasRepetidas(dados)
   const excluir = async (c: Categoria) => {
-    const uso = dados.lancamentos.filter((l) => l.categoriaId === c.id).length + dados.parcelados.filter((p) => p.categoriaId === c.id).length + dados.recorrentes.filter((r) => r.categoriaId === c.id).length
+    const uso = usoDaCategoria(c.id, dados)
     if (await confirmar({
       titulo: `Excluir a categoria ${c.emoji} ${c.nome}?`,
       mensagem: uso ? `Ela está em ${uso} ${uso === 1 ? 'item, que ficará' : 'itens, que ficarão'} sem categoria.` : undefined,
@@ -116,19 +146,25 @@ function Categorias({ dados }: { dados: Dados }) {
     <section className="card">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold">Categorias</h2>
-        <button className="btn-outline !py-1" onClick={() => db.categorias.add({ id: uid(), nome: 'Nova categoria', emoji: '🏷️', cor: '#64748b' })}><Plus size={14} /> Nova</button>
+        <button className="btn-outline !py-1" onClick={() => db.categorias.add({ id: uid(), nome: nomeLivre('Nova categoria', dados.categorias), emoji: '🏷️', cor: '#64748b' })}><Plus size={14} /> Nova</button>
       </div>
       {dados.categorias.length === 0 && (
         <p className="mb-3 text-sm text-slate-500">Nenhuma categoria ainda. Crie as suas em “Nova” ou <button className="text-accent underline" onClick={() => criarSugestoes()}>use as sugeridas</button> (Alimentação, Mercado, Transporte…).</p>
       )}
+      {repetidas.map((g) => (
+        <div key={g.manter.id} className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
+          <span className="flex-1">Repetidas: <b>{[g.manter, ...g.outras].map((c) => `${c.emoji} ${c.nome}`).join(', ')}</b></span>
+          <button className="btn-outline !py-1" onClick={() => juntar(g.manter, g.outras)}>Juntar</button>
+        </div>
+      ))}
       <div className="mb-1 grid grid-cols-[3rem_1fr_2.5rem_7.5rem_2rem] gap-2 text-xs text-slate-500"><span>Emoji</span><span>Nome</span><span>Cor</span><span>Limite/mês</span><span /></div>
       <ul className="space-y-2">
         {dados.categorias.map((c) => (
           <li key={c.id} className="grid grid-cols-[3rem_1fr_2.5rem_7.5rem_2rem] items-center gap-2">
             <input className="input !px-1 text-center" defaultValue={c.emoji} onBlur={(e) => salvar(c, { emoji: e.target.value || '🏷️' })} />
-            <input className="input" defaultValue={c.nome} onBlur={(e) => e.target.value.trim() && salvar(c, { nome: e.target.value.trim() })} />
+            <input className="input" defaultValue={c.nome} onBlur={(e) => renomear(c, e.target)} />
             <input type="color" className="h-9 w-full cursor-pointer rounded bg-transparent" defaultValue={c.cor} onBlur={(e) => salvar(c, { cor: e.target.value })} />
-            <CampoLimite valor={c.limite} salvar={(limite) => salvar(c, { limite })} />
+            <CampoLimite key={c.limite ?? 0} valor={c.limite} salvar={(limite) => salvar(c, { limite })} />
             <button className="btn-ghost !p-1.5 hover:!text-rose-500" onClick={() => excluir(c)}><Trash2 size={15} /></button>
           </li>
         ))}
