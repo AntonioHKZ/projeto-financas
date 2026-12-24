@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { categoriaPorPalavra, CATEGORIAS_DO_BANCO, PALAVRAS, traduzirCategoriaDoBanco } from './categorizacao'
+import { categoriaPorPalavra, CATEGORIAS_DO_BANCO, PALAVRAS, reconhecerCategoria, traduzirCategoriaDoBanco } from './categorizacao'
 import { analisar, PREFIXO_NOVA } from './importacao'
 import { lerArquivo, parseComMapeamento, type TransacaoBruta } from './importadores'
 import { CATEGORIAS_PADRAO } from './db'
@@ -26,6 +26,34 @@ describe('palavras-chave do estabelecimento', () => {
   it('não confunde pedaço de palavra', () => {
     expect(categoriaPorPalavra('BARBEARIA DO ZE')).toBeUndefined()
     expect(categoriaPorPalavra('Loja Qualquer')).toBeUndefined()
+  })
+  it('reconhece nomes grudados ou abreviados pela maquininha', () => {
+    const casos: [string, string][] = [
+      ['Bkfilialbady', 'Alimentação'], ['Dl *Helphbomaxcom', 'Assinaturas'], ['Bradsaude Od*Odontopre', 'Saúde'], ['Art e Pao Panificador', 'Alimentação'],
+      ['Amazonprimebr', 'Assinaturas'], ['Amazonmktplc*Engageele', 'Compras'], ['Netflixcom', 'Assinaturas'], ['Dl*Google Youtub', 'Assinaturas'],
+      ['Superfarmacia', 'Saúde'], ['Mercadolivre2produtos', 'Compras'], ['Pao de Acucar', 'Mercado'], ['Pizzariadoze', 'Alimentação'],
+    ]
+    for (const [desc, esperado] of casos) expect([desc, reconhecerCategoria(desc)]).toEqual([desc, esperado])
+  })
+  it('não força categoria em nome apenas parecido', () => {
+    for (const desc of ['Amazonas Pecas', 'Claudete Modas', 'Restauracao de Moveis', 'Novo Hamburgo Calcados', 'Paola Souza', 'Filial Centro', 'Imposto Federal', 'Maxwell Silva', 'Pix enviado Joao Paes', 'Paes Advogados', 'Sulamericana Moveis', 'Hospitalidade Eventos', 'Pix Ana Pizzatto']) {
+      expect([desc, reconhecerCategoria(desc)]).toEqual([desc, undefined])
+    }
+  })
+  it('bairro com nome de categoria não muda a loja', () => {
+    const casos: [string, string][] = [['Oxxo Saude', 'Mercado'], ['Uber Saude', 'Transporte'], ['Bk Saude', 'Alimentação'], ['Bradesco Saude', 'Saúde']]
+    for (const [desc, esperado] of casos) expect([desc, reconhecerCategoria(desc)]).toEqual([desc, esperado])
+  })
+  it('a categoria do banco vale mais que o nome grudado, menos quando é genérica', () => {
+    expect(reconhecerCategoria('Superfarmacia', 'VESTUÁRIO')).toBe('Compras')
+    expect(reconhecerCategoria('Superfarmacia', 'SERVIÇOS')).toBe('Saúde')
+    expect(reconhecerCategoria('Atacado Jeans', 'VESTUÁRIO')).toBe('Compras')
+    expect(reconhecerCategoria('Comercio Xyz', 'SERVIÇOS')).toBe('Outros')
+  })
+  it('sugere assinatura só quando o nome aponta para um serviço de assinatura', () => {
+    const compra = (descBase: string): TransacaoBruta => ({ fonte: 'cartao', data: '2026-12-03', descricao: descBase, descBase, valor: 1990, tipo: 'despesa', hash: descBase })
+    const nomes = ['Amazonprimebr', 'Dl *Helphbomaxcom', 'Bkfilialbady', 'Amazonmktplc*Engageele', 'Max Atacadista', 'Farmacia Max', 'Mercado Pago Disney', 'Vivo Fibra Netflix']
+    expect(analisar(nomes.map(compra), vazio).map((l) => l.acao)).toEqual(['assinatura', 'assinatura', 'avulso', 'avulso', 'avulso', 'avulso', 'assinatura', 'assinatura'])
   })
   it('só usa categorias que existem na lista padrão', () => {
     const padrao = new Set(CATEGORIAS_PADRAO.map((c) => c.nome))

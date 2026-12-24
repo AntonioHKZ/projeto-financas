@@ -24,7 +24,7 @@ const OPERACAO = new RegExp(`^(${[
 ].join('|')})$`)
 const TIPO_DE_LUGAR = palavras(`
   loja lojas mercado mercados supermercado supermercados hipermercado minimercado mini mercearia atacadista atacarejo atacado hortifruti sacolao quitanda
-  acougue peixaria feira restaurante restaurantes lanchonete lanches lanche padaria panificadora confeitaria doceria pastelaria churrascaria hamburgueria
+  acougue peixaria feira restaurante restaurantes lanchonete lanches lanche padaria panificadora panificador panificacao pao confeitaria doceria pastelaria churrascaria hamburgueria
   pizzaria pizza burger cafe cafeteria sorveteria sorvete acai sushi temaki marmitaria marmita espetinho cantina bistro galeto grill bar boteco pub balada
   posto auto autoposto combustivel combustiveis gasolina etanol estacionamento pedagio metro onibus taxi oficina borracharia pecas autopecas lava jato rapido
   ipva iptu licenciamento farmacia farmacias drogaria drogarias hospital clinica laboratorio dentista odonto odontologia psicologo psicologa medico medica

@@ -1,7 +1,7 @@
 import { CATEGORIAS_PADRAO, db } from './db'
 import { addMes, dataNoMes, diffMes, moeda, normalizar, uid } from './format'
 import { recorrenteAtivo } from './mes'
-import { ASSINATURAS_CONHECIDAS, categoriaPorPalavra, contemPalavra, traduzirCategoriaDoBanco } from './categorizacao'
+import { ehAssinaturaConhecida, reconhecerCategoria } from './categorizacao'
 import { chaveDaLoja, textoSemNumeros } from './descricao'
 import { bancoDaConta, mesmoBanco } from './visao'
 import type { FonteImport, OutraLeitura, TransacaoBruta } from './importadores'
@@ -112,7 +112,7 @@ export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' |
   if (regra && dados.categorias.some((c) => c.id === regra.categoriaId)) return regra.categoriaId
   const anterior = anteriores.get(chaveDaLoja(desc))
   if (anterior) return anterior.porDescricao.get(normalizar(desc)) ?? anterior.categoriaId
-  const nome = categoriaPorPalavra(desc) ?? traduzirCategoriaDoBanco(categoriaBanco)
+  const nome = reconhecerCategoria(desc, categoriaBanco)
   if (!nome) return undefined
   const c = dados.categorias.find((c) => normalizar(c.nome) === normalizar(nome))
   return c ? c.id : PREFIXO_NOVA + nome
@@ -236,7 +236,7 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
 
     let sugestaoAssinatura = false
     if (t.tipo === 'despesa' && !t.parcela && !recJa) {
-      const conhecida = ASSINATURAS_CONHECIDAS.some((p) => contemPalavra(n, p))
+      const conhecida = ehAssinaturaConhecida(t.descBase)
       const repeteNoArquivo = noArquivo.get(n)!.some((o) => o.mes !== mes && parecido(o.valor, t.valor))
       const repeteAntes = jaSalvos.get(n)?.some((l) => l.importHash !== t.hash && l.mes !== mes && parecido(l.valor, t.valor))
       sugestaoAssinatura = conhecida || repeteNoArquivo || !!repeteAntes

@@ -10,7 +10,7 @@ export const PALAVRAS: Record<string, string[]> = {
     'kindle unlimited', 'audible', 'playstation plus', 'ps plus', 'game pass', 'xbox game pass', 'nintendo online', 'twitch', 'discord', 'meli+',
   ],
   'Alimentação': [
-    'ifood', 'ifd', 'rappi', 'uber eats', 'ubereats', 'ze delivery', 'aiqfome', 'restaurante', 'lanchonete', 'lanches', 'lanche', 'padaria', 'panificadora',
+    'ifood', 'ifd', 'rappi', 'uber eats', 'ubereats', 'ze delivery', 'aiqfome', 'restaurante', 'lanchonete', 'lanches', 'lanche', 'padaria', 'panificadora', 'panificador', 'panificacao', 'pao',
     'confeitaria', 'doceria', 'pastelaria', 'churrascaria', 'hamburgueria', 'pizzaria', 'pizza', 'pizza hut', 'dominos', 'burger', 'burger king', 'bk',
     'mcdonalds', 'mc donalds', 'mcdonald', 'bobs', 'giraffas', 'spoleto', 'china in box', 'kfc', 'popeyes', 'subway', 'habibs', 'ragazzo', 'jeronimo',
     'madero', 'outback', 'coco bambu', 'starbucks', 'cafe', 'cafeteria', 'the coffee', 'cacau show', 'kopenhagen', 'havanna', 'sorveteria', 'sorvete',
@@ -65,9 +65,34 @@ export const PALAVRAS: Record<string, string[]> = {
   'Salário': ['salario', 'pagamento de salario', 'folha de pagamento', 'proventos', 'remuneracao', 'adiantamento salarial', '13 salario', 'decimo terceiro', 'pro labore', 'prolabore'],
 }
 
-export const ASSINATURAS_CONHECIDAS = PALAVRAS['Assinaturas']
+const TRECHOS: Record<string, string[]> = {
+  'Assinaturas': ['hbomax', 'netflix', 'spotify', 'youtub', 'disneyplus', 'chatgpt'],
+  'Alimentação': ['panific', 'padaria', 'restaurant', 'lanchonet', 'lanches', 'hamburgue', 'burguer', 'burger', 'pizzaria', 'pizzahut', 'churrasc', 'confeitar', 'sorvet', 'mcdonald'],
+  'Mercado': ['supermerc', 'hipermerc', 'hortifrut', 'atacadao', 'atacadist'],
+  'Transporte': ['autoposto', 'combustiv', 'estacionam'],
+  'Saúde': ['saude', 'odonto', 'farmac', 'drogari', 'clinica', 'unimed'],
+  'Compras': ['amazonmkt', 'amazonmarket', 'amazonbr', 'amazoncom', 'mktplc', 'shopee'],
+}
+const MINIMO_DO_NOME_GRUDADO = 8
+const AMBIGUOS_SE_GRUDADOS = ['sulamerica', 'hospital']
+const ASSINATURAS_DE_NOME_CLARO = PALAVRAS['Assinaturas'].filter((termo) => termo !== 'max')
 
-export function contemPalavra(texto: string, palavra: string): boolean {
+const semSeparadores = (texto: string) => texto.replace(/[^a-z0-9]/g, '')
+
+const NOMES_GRUDADOS = Object.entries(PALAVRAS)
+  .filter(([categoria]) => categoria !== 'Salário')
+  .flatMap(([categoria, termos]) => [
+    ...termos.map(semSeparadores).filter((t) => t.length >= MINIMO_DO_NOME_GRUDADO && !AMBIGUOS_SE_GRUDADOS.includes(t)),
+    ...(TRECHOS[categoria] ?? []),
+  ].map((trecho) => ({ categoria, trecho })))
+  .sort((a, b) => b.trecho.length - a.trecho.length)
+
+function categoriaPorNomeGrudado(descricao: string): string | undefined {
+  const palavras = semIntermediador(descricao).split(/[^a-z0-9]+/)
+  return NOMES_GRUDADOS.find(({ trecho }) => palavras.some((p) => p.includes(trecho)))?.categoria
+}
+
+function contemPalavra(texto: string, palavra: string): boolean {
   if (!texto.includes(palavra)) return false
   const esc = palavra.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(texto)
@@ -85,7 +110,14 @@ function melhorCategoria(textoNormalizado: string, dicionario: Record<string, st
 
 export function categoriaPorPalavra(descricao: string): string | undefined {
   const loja = semIntermediador(descricao)
-  return melhorCategoria(loja, PALAVRAS) ?? melhorCategoria(textoSemNumeros(loja), PALAVRAS)
+  return melhorCategoria(loja, PALAVRAS)
+    ?? melhorCategoria(textoSemNumeros(loja), PALAVRAS)
+    ?? melhorCategoria(loja.replace(/filial/g, ' filial '), PALAVRAS)
+}
+
+export function ehAssinaturaConhecida(descricao: string): boolean {
+  const texto = normalizar(descricao)
+  return ASSINATURAS_DE_NOME_CLARO.some((termo) => contemPalavra(texto, termo)) || reconhecerCategoria(descricao) === 'Assinaturas'
 }
 
 export const CATEGORIAS_DO_BANCO: Record<string, string[]> = {
@@ -107,4 +139,10 @@ export function traduzirCategoriaDoBanco(categoriaDoBanco?: string): string | un
   if (n.length < 2) return undefined
   for (const [categoria, termos] of Object.entries(CATEGORIAS_DO_BANCO)) if (termos.includes(n)) return categoria
   return melhorCategoria(n, CATEGORIAS_DO_BANCO)
+}
+
+export function reconhecerCategoria(descricao: string, categoriaDoBanco?: string): string | undefined {
+  const doBanco = traduzirCategoriaDoBanco(categoriaDoBanco)
+  const bancoEspecifico = doBanco === 'Outros' ? undefined : doBanco
+  return categoriaPorPalavra(descricao) ?? bancoEspecifico ?? categoriaPorNomeGrudado(descricao) ?? doBanco
 }
