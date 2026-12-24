@@ -2,6 +2,7 @@ import { CATEGORIAS_PADRAO, db } from './db'
 import { addMes, dataNoMes, normalizar, uid } from './format'
 import { recorrenteAtivo } from './mes'
 import { ASSINATURAS_CONHECIDAS, categoriaPorPalavra, contemPalavra, traduzirCategoriaDoBanco } from './categorizacao'
+import { chaveDaLoja, textoSemNumeros } from './descricao'
 import { bancoDaConta, mesmoBanco } from './visao'
 import type { TransacaoBruta, FonteImport } from './importadores'
 import type { Categoria, Conta, Dados, Lancamento, Parcelado, Recorrente, Regra } from './types'
@@ -28,24 +29,32 @@ export function categoriasNovasDisponiveis(existentes: Categoria[]): Categoria[]
   return CATEGORIAS_PADRAO.filter((c) => !tem.has(normalizar(c.nome))).map((c) => ({ ...c, id: PREFIXO_NOVA + c.nome }))
 }
 
-export function textoSemNumeros(descricao: string): string {
-  return normalizar(descricao).replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim()
+function regraCombina(regra: Regra, descricao: string): boolean {
+  const contem = normalizar(regra.contem)
+  return normalizar(descricao).includes(contem) || textoSemNumeros(descricao).includes(contem)
 }
 
-function chaveDeIguais(t: TransacaoBruta): string {
-  const texto = textoSemNumeros(t.descBase)
-  return texto.length >= 3 ? texto : normalizar(t.descBase)
+function regraDaLoja(regra: Regra, chave: string): boolean {
+  return normalizar(regra.contem) === chave || chaveDaLoja(regra.contem) === chave
+}
+
+function regraVencedora(regras: Regra[], descricao: string): Regra | undefined {
+  const chave = chaveDaLoja(descricao)
+  return regras
+    .filter((r) => regraCombina(r, descricao))
+    .map((regra) => ({ regra, daLoja: regraDaLoja(regra, chave) }))
+    .sort((a, b) => Number(b.daLoja) - Number(a.daLoja) || b.regra.contem.length - a.regra.contem.length)[0]?.regra
 }
 
 export function aplicarCategoria(linhas: LinhaRevisao[], id: string, categoriaId?: string): { linhas: LinhaRevisao[]; iguais: number } {
   const alvo = linhas.find((l) => l.id === id)
   if (!alvo) return { linhas, iguais: 0 }
   const soEsta = alvo.escolha === 'propagada' || alvo.escolha === 'excecao'
-  const chave = chaveDeIguais(alvo.t)
+  const chave = chaveDaLoja(alvo.t.descBase)
   let iguais = 0
   const novas = linhas.map((l): LinhaRevisao => {
     if (l.id === id) return { ...l, categoriaId, escolha: soEsta ? 'excecao' : 'manual' }
-    if (soEsta || l.escolha === 'excecao' || chaveDeIguais(l.t) !== chave) return l
+    if (soEsta || l.escolha === 'excecao' || chaveDaLoja(l.t.descBase) !== chave) return l
     if (l.categoriaId !== categoriaId) iguais++
     return { ...l, categoriaId, escolha: 'propagada' }
   })
@@ -53,16 +62,20 @@ export function aplicarCategoria(linhas: LinhaRevisao[], id: string, categoriaId
 }
 
 export function aprenderRegras(linhas: LinhaRevisao[], regras: Regra[], idReal: (id?: string) => string | undefined): Regra[] {
-  const existentes = new Map(regras.map((r) => [normalizar(r.contem), r]))
+  const escolhidas = new Map<string, string>()
   const aprendidas = new Map<string, Regra>()
   for (const l of linhas) {
     if (!l.categoriaId || l.categoriaId === l.categoriaSugerida || l.escolha === 'excecao') continue
-    const contem = textoSemNumeros(l.t.descBase)
-    const categoriaId = idReal(l.categoriaId)
-    if (contem.length < 3 || !categoriaId || aprendidas.has(contem)) continue
-    const existente = existentes.get(contem)
-    if (existente?.categoriaId === categoriaId) continue
-    aprendidas.set(contem, { id: existente?.id ?? uid(), contem, categoriaId })
+    const contem = chaveDaLoja(l.t.descBase)
+    const categoriaId = escolhidas.get(contem) ?? idReal(l.categoriaId)
+    if (textoSemNumeros(contem).length < 3 || !categoriaId) continue
+    const antigas = regras.filter((r) => regraCombina(r, l.t.descBase) && regraDaLoja(r, contem))
+    for (const r of antigas) if (r.categoriaId !== categoriaId) aprendidas.set(r.id, { ...r, categoriaId })
+    if (escolhidas.has(contem)) continue
+    escolhidas.set(contem, categoriaId)
+    if (antigas.some((r) => normalizar(r.contem) === contem)) continue
+    const id = uid()
+    aprendidas.set(id, { id, contem, categoriaId })
   }
   return [...aprendidas.values()]
 }
@@ -73,16 +86,23 @@ export function contarPorMes(meses: string[]): { mes: string; itens: number }[] 
   return [...contagem].map(([mes, itens]) => ({ mes, itens })).sort((a, b) => a.mes.localeCompare(b.mes))
 }
 
-export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' | 'regras' | 'lancamentos'>, categoriaBanco?: string): string | undefined {
-  const n = normalizar(desc)
-  const semNumeros = textoSemNumeros(desc)
-  const regra = [...dados.regras].sort((a, b) => b.contem.length - a.contem.length).find((r) => {
-    const contem = normalizar(r.contem)
-    return n.includes(contem) || semNumeros.includes(contem)
-  })
+function categoriasAnteriores({ lancamentos, categorias }: Pick<Dados, 'lancamentos' | 'categorias'>): Map<string, string> {
+  const existentes = new Set(categorias.map((c) => c.id))
+  const anteriores = new Map<string, string>()
+  for (const textoDe of [normalizar, chaveDaLoja]) {
+    for (const l of lancamentos) {
+      const texto = textoDe(l.descricao)
+      if (l.categoriaId && existentes.has(l.categoriaId) && !anteriores.has(texto)) anteriores.set(texto, l.categoriaId)
+    }
+  }
+  return anteriores
+}
+
+export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' | 'regras' | 'lancamentos'>, categoriaBanco?: string, anteriores = categoriasAnteriores(dados)): string | undefined {
+  const regra = regraVencedora(dados.regras, desc)
   if (regra && dados.categorias.some((c) => c.id === regra.categoriaId)) return regra.categoriaId
-  const anterior = dados.lancamentos.find((l) => l.categoriaId && normalizar(l.descricao) === n)
-  if (anterior) return anterior.categoriaId
+  const anterior = anteriores.get(normalizar(desc)) ?? anteriores.get(chaveDaLoja(desc))
+  if (anterior) return anterior
   const nome = categoriaPorPalavra(desc) ?? traduzirCategoriaDoBanco(categoriaBanco)
   if (!nome) return undefined
   const c = dados.categorias.find((c) => normalizar(c.nome) === normalizar(nome))
@@ -93,9 +113,10 @@ const parecido = (a: number, b: number) => Math.abs(a - b) <= Math.max(a, b) * 0
 
 export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] {
   const hashes = new Set(dados.lancamentos.map((l) => l.importHash).filter(Boolean))
+  const anteriores = categoriasAnteriores(dados)
   return trans.map((t) => {
     const n = normalizar(t.descBase)
-    const categoriaId = sugerirCategoria(t.descBase, dados, t.categoriaBanco)
+    const categoriaId = sugerirCategoria(t.descBase, dados, t.categoriaBanco, anteriores)
     let incluir = !t.ignorarPadrao
     let aviso = t.ignorarPadrao ? `Ignorado por padrão: ${t.ignorarPadrao}` : undefined
     let acao: Acao = t.parcela ? 'parcelado' : 'avulso'

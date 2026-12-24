@@ -1,3 +1,4 @@
+import { semIntermediador, textoSemNumeros } from './descricao'
 import { normalizar } from './format'
 
 export const PALAVRAS: Record<string, string[]> = {
@@ -82,7 +83,8 @@ function melhorCategoria(textoNormalizado: string, dicionario: Record<string, st
 }
 
 export function categoriaPorPalavra(descricao: string): string | undefined {
-  return melhorCategoria(normalizar(descricao), PALAVRAS)
+  const loja = semIntermediador(descricao)
+  return melhorCategoria(loja, PALAVRAS) ?? melhorCategoria(textoSemNumeros(loja), PALAVRAS)
 }
 
 export const CATEGORIAS_DO_BANCO: Record<string, string[]> = {

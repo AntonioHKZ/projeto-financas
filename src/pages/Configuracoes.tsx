@@ -15,7 +15,7 @@ const BANCOS_CONHECIDOS = ['Nubank', 'Inter', 'Itaú', 'Bradesco', 'Santander', 
 
 const temDados = (d: Dados) => d.lancamentos.length + d.parcelados.length + d.recorrentes.length + d.categorias.length + d.contas.length > 0
 
-export default function Personalizar({ dados }: { dados: Dados }) {
+export default function Configuracoes({ dados }: { dados: Dados }) {
   const [tema, setTema] = useState(temaAtual())
   const [destaque, setDestaque] = useState(destaqueAtual())
   const arquivo = useRef<HTMLInputElement>(null)
@@ -54,7 +54,7 @@ export default function Personalizar({ dados }: { dados: Dados }) {
 
   return (
     <div>
-      <Cabecalho titulo="Personalizar" comMes={false} comVisao={false} />
+      <Cabecalho titulo="Configurações" comMes={false} comVisao={false} />
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card">
           <h2 className="mb-3 font-semibold">Aparência</h2>

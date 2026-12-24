@@ -4,7 +4,7 @@ import type { OpcaoVisao } from '../lib/visao'
 
 export const SEM_CATEGORIA = '__sem'
 
-export type Pagina = 'painel' | 'extrato' | 'parcelados' | 'assinaturas' | 'importar' | 'personalizar'
+export type Pagina = 'painel' | 'relatorio' | 'extrato' | 'parcelados' | 'assinaturas' | 'importar' | 'configuracoes'
 
 export interface FiltrosExtrato {
   categoriaId?: string

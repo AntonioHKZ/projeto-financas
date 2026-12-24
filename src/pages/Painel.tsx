@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Legend } from 'recharts'
-import { ArrowDownCircle, ArrowUpCircle, Wallet, Clock, Check, Settings, Sparkles, Upload, FlaskConical } from 'lucide-react'
+import { ArrowDownCircle, ArrowUpCircle, Wallet, Clock, Check, Settings, Sparkles, Upload, FlaskConical, FileText } from 'lucide-react'
 import { criarSugestoes } from '../lib/db'
 import { carregarExemplo } from '../lib/exemplo'
 import { confirmar } from '../components/Dialogos'
@@ -19,10 +19,10 @@ function BoasVindas() {
       <h2 className="text-lg font-semibold">Bem-vindo! Seu app está vazio 👋</h2>
       <p className="mt-1 text-sm text-slate-500">Comece do jeito que preferir. Nada é criado sem você pedir.</p>
       <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <button className="btn-primary" onClick={() => ir('personalizar')}><Settings size={16} /> Criar categorias e contas</button>
+        <button className="btn-primary" onClick={() => ir('configuracoes')}><Settings size={16} /> Criar categorias e contas</button>
         <button className="btn-outline" onClick={() => criarSugestoes()}><Sparkles size={16} /> Usar categorias sugeridas</button>
         <button className="btn-outline" onClick={() => ir('importar')}><Upload size={16} /> Importar extrato do banco</button>
-        <button className="btn-outline" onClick={async () => (await confirmar({ titulo: 'Explorar com dados fictícios?', mensagem: 'Vamos preencher o app com um exemplo. Quando quiser começar de verdade, use “Apagar tudo” em Personalizar.', acao: 'Carregar exemplo' })) && carregarExemplo()}><FlaskConical size={16} /> Explorar com dados fictícios</button>
+        <button className="btn-outline" onClick={async () => (await confirmar({ titulo: 'Explorar com dados fictícios?', mensagem: 'Vamos preencher o app com um exemplo. Quando quiser começar de verdade, use “Apagar tudo” em Configurações.', acao: 'Carregar exemplo' })) && carregarExemplo()}><FlaskConical size={16} /> Explorar com dados fictícios</button>
       </div>
     </div>
   )
@@ -75,7 +75,7 @@ export default function Painel({ dados }: { dados: Dados }) {
 
   return (
     <div>
-      <Cabecalho titulo="Painel" />
+      <Cabecalho titulo="Painel" extra={!semNada && <button className="btn-outline" onClick={() => ir('relatorio')}><FileText size={16} /> Relatório</button>} />
       {semNada && <BoasVindas />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map(({ nome, valor, Icone, cor }) => (
@@ -143,7 +143,7 @@ export default function Painel({ dados }: { dados: Dados }) {
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div className="card">
           <h2 className="mb-3 font-semibold">Orçamento por categoria</h2>
-          {orcamentos.length === 0 ? <Vazio>Defina limites mensais nas categorias em <button className="text-accent underline" onClick={() => ir('personalizar')}>Personalizar</button>.</Vazio> : (
+          {orcamentos.length === 0 ? <Vazio>Defina limites mensais nas categorias em <button className="text-accent underline" onClick={() => ir('configuracoes')}>Configurações</button>.</Vazio> : (
             <ul className="space-y-3">
               {orcamentos.map(({ c, gasto }) => {
                 const pct = (gasto / c.limite!) * 100

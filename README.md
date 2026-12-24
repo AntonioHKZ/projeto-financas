@@ -15,6 +15,10 @@ Reúne em um só lugar os gastos do dia a dia, as compras parceladas que ainda v
 - Projeção de 12 meses separando parcelas, assinaturas/fixas e gastos avulsos
 - Próximos vencimentos
 
+**Relatório do mês**
+- Uma página curta: quanto sobrou, para onde foi o dinheiro, o que falta pagar e o que mudou em relação ao mês anterior
+- Salvar em PDF
+
 **Extrato do mês**
 - Tudo o que cai no mês, agrupado por cartão ou conta, com o total de cada fatura
 - Marcar como pago, buscar, filtrar, editar e excluir
@@ -31,6 +35,7 @@ Reúne em um só lugar os gastos do dia a dia, as compras parceladas que ainda v
 - Arraste o arquivo exportado pelo seu banco e revise antes de salvar
 - Parcelas viram compras parceladas automaticamente; reimportar não duplica nada
 - Sugere a categoria de cada item pelo nome da loja ou pela categoria que o próprio banco informa, cria as que faltam e aprende com as suas correções
+- Reconhece a mesma loja mesmo com prefixos de pagamento (`PAG*`, `MP *`), códigos ou a cidade no fim da descrição
 - Corrigir a categoria de um item corrige os iguais do mesmo arquivo; no fim, o app avisa o que ficou sem categoria
 
 **Personalização**
@@ -56,7 +61,7 @@ Arquivos de exemplo fictícios para testar estão em [`exemplos/`](exemplos/).
 - Não há servidor nem conta: os dados ficam no IndexedDB do seu navegador.
 - Os arquivos importados são lidos localmente e nunca enviados para lugar nenhum.
 - O app nunca pede senha de banco.
-- Cada navegador tem seus próprios dados. Use **Personalizar → Exportar backup** para guardar uma cópia.
+- Cada navegador tem seus próprios dados. Use **Configurações → Exportar backup** para guardar uma cópia.
 
 ## Como rodar
 
@@ -67,7 +72,7 @@ npm install
 npm run dev
 ```
 
-Abra http://localhost:5173. O app começa vazio: crie suas categorias e contas em **Personalizar** (ou use as sugeridas), importe um extrato, ou explore com dados fictícios pelo Painel.
+Abra http://localhost:5173. O app começa vazio: crie suas categorias e contas em **Configurações** (ou use as sugeridas), importe um extrato, ou explore com dados fictícios pelo Painel.
 
 | Comando | O que faz |
 |---|---|
@@ -84,7 +89,7 @@ React · TypeScript · Vite · Tailwind CSS · Recharts · Dexie (IndexedDB) · 
 ```
 src/
   app/            App, navegação, tema
-  pages/          Painel, Extrato, Parcelados, Assinaturas, Importar, Personalizar
+  pages/          Painel, Relatório, Extrato, Parcelados, Assinaturas, Importar, Configurações
   components/     Formulários e componentes de interface
   lib/
     mes.ts        Monta os itens de cada mês (avulsos + parcelas + recorrentes)
