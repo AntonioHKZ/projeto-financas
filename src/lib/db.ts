@@ -20,7 +20,6 @@ db.version(1).stores({
   regras: 'id',
 })
 
-// v2: valores em dinheiro passam de reais (decimal) para centavos (inteiro)
 const c = (v?: number) => (typeof v === 'number' ? Math.round(v * 100) : v)
 db.version(2).stores({}).upgrade(async (tx) => {
   await tx.table('lancamentos').toCollection().modify((l) => { l.valor = c(l.valor) })
@@ -29,10 +28,8 @@ db.version(2).stores({}).upgrade(async (tx) => {
   await tx.table('categorias').toCollection().modify((k) => { if (k.limite) k.limite = c(k.limite) })
 })
 
-/** Versão atual do formato de backup. 1 = valores em reais; 2 = valores em centavos. */
 export const VERSAO_BACKUP = 2
 
-/** Converte um backup antigo (valores em reais) para centavos. */
 export function migrarBackup(d: any): Partial<Dados> {
   if ((d.versao ?? 1) >= 2) return d
   return {
@@ -44,7 +41,7 @@ export function migrarBackup(d: any): Partial<Dados> {
   }
 }
 
-export const TABELAS =['categorias', 'contas', 'lancamentos', 'parcelados', 'recorrentes', 'regras'] as const
+export const TABELAS = ['categorias', 'contas', 'lancamentos', 'parcelados', 'recorrentes', 'regras'] as const
 
 export const CATEGORIAS_PADRAO: Omit<Categoria, 'id'>[] = [
   { nome: 'Alimentação', emoji: '🍔', cor: '#f97316' },
@@ -66,7 +63,6 @@ export const CONTAS_PADRAO: Omit<Conta, 'id'>[] = [
   { nome: 'Dinheiro', tipo: 'dinheiro', cor: '#16a34a' },
 ]
 
-/** Cria as categorias e contas sugeridas (só as que ainda não existem). Opcional — o app começa vazio. */
 export async function criarSugestoes() {
   await db.transaction('rw', db.categorias, db.contas, async () => {
     if ((await db.categorias.count()) === 0)

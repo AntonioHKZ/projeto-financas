@@ -86,7 +86,7 @@ export default function Extrato({ dados }: { dados: Dados }) {
         <span className="text-slate-500">{itens.length} itens</span>
       </div>
 
-      {grupos.length === 0 ? <Vazio>Nada {temFiltro ? 'com esses filtros' : 'neste mês'}. Use “Novo” para cadastrar ou importe do Nubank.</Vazio> : (
+      {grupos.length === 0 ? <Vazio>Nada {temFiltro ? 'com esses filtros' : 'neste mês'}. Use “Novo” para cadastrar ou importe o extrato do seu banco.</Vazio> : (
         <div className="space-y-4">
           {grupos.map((g) => {
             const total = g.itens.reduce((s, i) => s + (i.tipo === 'despesa' ? i.valor : 0), 0)

@@ -1,16 +1,8 @@
-/**
- * Dias úteis no Brasil: sem domingos e feriados nacionais.
- *
- * Para salário, a CLT (art. 459) manda pagar até o 5º dia útil do mês seguinte e, nessa
- * contagem, o SÁBADO conta como dia útil (entendimento do Ministério do Trabalho). Por isso
- * o sábado é configurável: por padrão conta, como na regra do salário.
- */
 import { diasNoMes } from './format'
 import type { Mes } from './types'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/** Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher). */
 export function pascoa(ano: number): Date {
   const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100
   const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25)
@@ -28,7 +20,6 @@ const FIXOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '1
 
 const cache = new Map<number, Set<string>>()
 
-/** Feriados nacionais do ano no formato 'MM-DD' (fixos + Sexta-feira Santa). */
 export function feriadosNacionais(ano: number): Set<string> {
   let s = cache.get(ano)
   if (!s) {
@@ -41,12 +32,11 @@ export function feriadosNacionais(ano: number): Set<string> {
 }
 
 export function ehDiaUtil(ano: number, mes: number, dia: number, sabadoConta = true): boolean {
-  const semana = new Date(ano, mes - 1, dia).getDay() // 0 = domingo, 6 = sábado
+  const semana = new Date(ano, mes - 1, dia).getDay()
   if (semana === 0 || (semana === 6 && !sabadoConta)) return false
   return !feriadosNacionais(ano).has(`${pad(mes)}-${pad(dia)}`)
 }
 
-/** Data (YYYY-MM-DD) do n-ésimo dia útil do mês. Se o mês tiver menos dias úteis, devolve o último. */
 export function enesimoDiaUtil(m: Mes, n: number, sabadoConta = true): string {
   const [ano, mes] = m.split('-').map(Number)
   let contados = 0, ultimo = 1
@@ -59,5 +49,4 @@ export function enesimoDiaUtil(m: Mes, n: number, sabadoConta = true): string {
   return `${m}-${pad(ultimo)}`
 }
 
-/** "5º dia útil" */
 export const rotuloDiaUtil = (n: number) => `${n}º dia útil`

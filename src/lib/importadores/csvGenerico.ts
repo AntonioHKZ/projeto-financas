@@ -1,7 +1,3 @@
-/**
- * CSV de qualquer banco: detecta as colunas pelo cabeçalho (ou pelo conteúdo) e
- * deixa o usuário confirmar/ajustar antes de importar.
- */
 import { arred, normalizar, paraCentavos } from '../format'
 import type { FonteImport, Mapeamento, ResultadoParse, TransacaoBruta } from './tipos'
 import { contador, extrairParcela, hashTexto, limparCategoriaBanco, limparDescConta, mesFaturaSugerido, motivoIgnorar, parseData, slug, valorNum } from './util'
@@ -22,7 +18,6 @@ function acharColuna(cab: string[], re: RegExp, usados: Set<number>): number {
   return i
 }
 
-/** Tenta achar a linha de cabeçalho nas primeiras linhas (alguns bancos colocam informações da conta antes). */
 function mapearPeloCabecalho(linhas: string[][]): Omit<Mapeamento, 'fonte' | 'inverter'> | undefined {
   for (let i = 0; i < Math.min(15, linhas.length); i++) {
     const cab = linhas[i].map((c) => normalizar(c))
@@ -38,7 +33,6 @@ function mapearPeloCabecalho(linhas: string[][]): Omit<Mapeamento, 'fonte' | 'in
   return undefined
 }
 
-/** Sem cabeçalho reconhecível: escolhe as colunas olhando o conteúdo. */
 function mapearPeloConteudo(linhas: string[][]): Omit<Mapeamento, 'fonte' | 'inverter'> {
   const amostra = linhas.slice(0, 40)
   const nCols = Math.max(...amostra.map((l) => l.length))
@@ -57,7 +51,6 @@ function mapearPeloConteudo(linhas: string[][]): Omit<Mapeamento, 'fonte' | 'inv
 export function sugerirMapeamento(linhas: string[][], nomeArquivo?: string): Mapeamento {
   const base = mapearPeloCabecalho(linhas) ?? mapearPeloConteudo(linhas)
   const dados = linhas.slice(base.linhaCabecalho + 1)
-  // fatura de cartão costuma ter quase tudo positivo; extrato de conta tem saídas negativas
   let fonte: FonteImport = 'conta'
   if (/fatura|cartao|cartão|card|credito|crédito/i.test(nomeArquivo ?? '')) fonte = 'cartao'
   else if (base.colValor >= 0) {
@@ -78,7 +71,6 @@ export function parseComMapeamento(linhas: string[][], map: Mapeamento, nomeArqu
     let v: number
     if (map.colValor >= 0) {
       v = valorNum(l[map.colValor] ?? '')
-      // conta: negativo = gasto · cartão: positivo = gasto. Normaliza para "negativo = gasto".
       if (map.fonte === 'cartao') v = -v
     } else {
       const c = valorNum(l[map.colCredito] ?? ''), d = valorNum(l[map.colDebito] ?? '')

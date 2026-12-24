@@ -36,11 +36,10 @@ export default function App() {
   const dados = useDados()
   const [visaoSalva, setVisaoSalva] = useState(() => { try { return localStorage.getItem('visao') ?? TODOS } catch { return TODOS } })
   const opcoesVisao = useMemo(() => opcoesDeVisao(dados.contas), [dados.contas])
-  // se o banco escolhido deixou de existir (contas apagadas), volta para "todos"
   const visao = visaoSalva === TODOS || opcoesVisao.some((o) => o.id === visaoSalva) ? visaoSalva : TODOS
   const setVisao = useCallback((v: string) => {
     setVisaoSalva(v)
-    try { localStorage.setItem('visao', v) } catch { /* sem armazenamento */ }
+    try { localStorage.setItem('visao', v) } catch {}
   }, [])
   const dadosVisao = useMemo(() => filtrarPorVisao(dados, visao), [dados, visao])
 
@@ -93,7 +92,6 @@ export default function App() {
           )}
         </main>
 
-        {/* navegação mobile */}
         <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
           {PAGINAS.map(({ id, nome, Icone }) => (
             <button key={id} onClick={() => ir(id)} className={`flex flex-col items-center gap-0.5 py-2 text-[10px] ${pagina === id ? 'text-accent' : 'text-slate-500'}`}>

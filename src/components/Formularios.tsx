@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { db } from '../lib/db'
 import { dataBR, hojeISO, mesDe, moeda, uid } from '../lib/format'
-import { dataDoRecorrente } from '../lib/mes'
-
-const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+import { dataDoRecorrente, pagoPadrao } from '../lib/mes'
 import type { Dados, Lancamento, Parcelado, Recorrente } from '../lib/types'
 import type { Edicao } from '../app/contexto'
 import { Campo, InputMoeda, Modal, SelectCategoria, SelectConta } from './ui'
 import { avisar } from './Dialogos'
+
+const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 
 const TITULOS = { lancamento: 'Lançamento', parcelado: 'Compra parcelada', recorrente: 'Recorrente' }
 
@@ -76,7 +76,7 @@ function FormLancamento({ item, dados, fechar }: { item?: Lancamento; dados: Dad
       <Campo label="Categoria"><SelectCategoria categorias={dados.categorias} value={f.categoriaId} onChange={(v) => setF({ ...f, categoriaId: v })} /></Campo>
       <Campo label="Conta / cartão"><SelectConta contas={dados.contas} value={f.contaId} onChange={(v) => setF({ ...f, contaId: v })} /></Campo>
       <label className="col-span-2 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.pago ?? false} onChange={(e) => setF({ ...f, pago: e.target.checked })} /> Já está pago
+        <input type="checkbox" checked={f.pago ?? pagoPadrao(f.data.slice(0, 7))} onChange={(e) => setF({ ...f, pago: e.target.checked })} /> Já está pago
       </label>
       <div className="col-span-2"><Rodape fechar={fechar} erro={erro} /></div>
     </form>
@@ -87,7 +87,7 @@ function FormParcelado({ item, dados, fechar }: { item?: Parcelado; dados: Dados
   const cartao = dados.contas.find((c) => c.tipo === 'cartao')
   const [f, setF] = useState<Parcelado>(item ?? { id: uid(), descricao: '', valorParcela: 0, parcelas: 10, primeiroMes: mesDe(), pagos: {}, contaId: cartao?.id })
   const [modo, setModo] = useState<'parcela' | 'total'>('parcela')
-  const [valor, setValor] = useState<number>(item?.valorParcela ?? 0) // centavos: parcela ou total, conforme o modo
+  const [valor, setValor] = useState<number>(item?.valorParcela ?? 0)
   const [erro, setErro] = useState('')
   const parcela = modo === 'total' ? Math.round(valor / (f.parcelas || 1)) : valor
   const salvar = async (e: FormEvent) => {
@@ -120,7 +120,6 @@ function FormParcelado({ item, dados, fechar }: { item?: Parcelado; dados: Dados
 }
 
 function FormRecorrente({ item, tipoInicial, dados, fechar }: { item?: Recorrente; tipoInicial?: Recorrente['tipo']; dados: Dados; fechar: () => void }) {
-  // receita fixa (salário) já começa em "5º dia útil"; o resto, em dia fixo
   const padraoDia = (t: Recorrente['tipo']) => (t === 'receita' ? { dia: 5, diaUtil: true, sabadoUtil: true } : { dia: 10, diaUtil: false })
   const tipo0 = tipoInicial ?? 'assinatura'
   const [f, setF] = useState<Recorrente>(item ?? { id: uid(), tipo: tipo0, descricao: '', valor: 0, frequencia: 'mensal', ...padraoDia(tipo0), inicio: mesDe(), pagos: {}, contaId: dados.contas[0]?.id })

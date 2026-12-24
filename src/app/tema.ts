@@ -4,7 +4,7 @@ function ler(k: string): string | null {
   try { return localStorage.getItem(k) } catch { return null }
 }
 function gravar(k: string, v: string) {
-  try { localStorage.setItem(k, v) } catch { /* sem armazenamento */ }
+  try { localStorage.setItem(k, v) } catch {}
 }
 
 export function temaAtual(): 'claro' | 'escuro' {

@@ -1,17 +1,4 @@
-/**
- * Sugestão de categoria para um item importado. Tudo roda localmente, sem IA.
- *
- * Duas fontes "de fábrica" (as regras do usuário e o histórico ficam em importacao.ts):
- *  - PALAVRAS: nome do estabelecimento → categoria (ex.: "uber" → Transporte)
- *  - CATEGORIAS_DO_BANCO: categoria que o próprio banco manda no arquivo → categoria do app
- *    (ex.: "SUPERMERCADOS" → Mercado)
- *
- * Os nomes das categorias aqui são os de CATEGORIAS_PADRAO (db.ts). Tudo é comparado em
- * minúsculas e sem acento (ver `normalizar`).
- */
 import { normalizar } from './format'
-
-// ---------- 1) palavras-chave do estabelecimento ----------
 
 export const PALAVRAS: Record<string, string[]> = {
   'Assinaturas': [
@@ -84,7 +71,6 @@ export function contemPalavra(texto: string, palavra: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(texto)
 }
 
-/** Procura o termo mais específico (mais longo) que aparece no texto e devolve a categoria dele. */
 function melhorCategoria(textoNormalizado: string, dicionario: Record<string, string[]>): string | undefined {
   let melhor: { categoria: string; tamanho: number } | undefined
   for (const [categoria, termos] of Object.entries(dicionario)) {
@@ -95,22 +81,10 @@ function melhorCategoria(textoNormalizado: string, dicionario: Record<string, st
   return melhor?.categoria
 }
 
-/**
- * Nome da categoria padrão para a descrição de um estabelecimento, ou undefined.
- * Quando mais de uma palavra bate, vence a mais longa: "MAX ATACADISTA" é Mercado
- * (por "max atacadista"), não Assinaturas (por "max").
- */
 export function categoriaPorPalavra(descricao: string): string | undefined {
   return melhorCategoria(normalizar(descricao), PALAVRAS)
 }
 
-// ---------- 2) categoria que o próprio banco manda no arquivo ----------
-
-/**
- * Termos que os bancos costumam usar na coluna de categoria da fatura/extrato → categoria do app.
- * A lista foi montada com os nomes mais comuns; nomes que não estiverem aqui ficam sem tradução
- * (o item continua sem categoria e mostra a categoria do banco na revisão).
- */
 export const CATEGORIAS_DO_BANCO: Record<string, string[]> = {
   'Alimentação': ['alimentacao', 'restaurante', 'restaurantes', 'bares e restaurantes', 'bar e restaurante', 'lanchonete', 'lanchonetes', 'fast food', 'delivery', 'refeicao', 'refeicoes', 'padaria', 'padarias', 'cafeteria', 'comida'],
   'Mercado': ['mercado', 'mercados', 'supermercado', 'supermercados', 'hipermercado', 'hipermercados', 'atacado', 'atacadista', 'mercearia', 'hortifruti', 'acougue', 'feira'],
@@ -125,11 +99,9 @@ export const CATEGORIAS_DO_BANCO: Record<string, string[]> = {
   'Outros': ['outros', 'outras', 'diversos', 'servicos', 'servico', 'taxas', 'tarifas', 'impostos', 'tributos', 'seguros', 'seguro', 'financeiro', 'servicos financeiros', 'doacoes', 'ajuste'],
 }
 
-/** "SUPERMERCADOS" → "Mercado". Devolve undefined para vazio, "-" ou nome desconhecido. */
 export function traduzirCategoriaDoBanco(categoriaDoBanco?: string): string | undefined {
   const n = normalizar(categoriaDoBanco ?? '').replace(/[^a-z0-9 &+-]/g, ' ').replace(/\s+/g, ' ').trim()
   if (n.length < 2) return undefined
-  // 1º a categoria inteira igual a um termo; depois o termo mais longo contido nela
   for (const [categoria, termos] of Object.entries(CATEGORIAS_DO_BANCO)) if (termos.includes(n)) return categoria
   return melhorCategoria(n, CATEGORIAS_DO_BANCO)
 }

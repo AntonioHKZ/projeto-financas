@@ -1,14 +1,9 @@
-/**
- * "Visão por banco": cada banco das suas contas vira um filtro que vale para as telas
- * Painel, Extrato, Parcelados e Assinaturas. Os dados continuam juntos (dá para ver o
- * total de todos os bancos); a visão só mostra a parte de um banco.
- */
 import { normalizar } from './format'
 import { bancoPeloNome } from './importadores/util'
 import type { Conta, Dados } from './types'
 
 export const TODOS = ''
-export const OUTRAS = '__outras' // contas sem banco (ex.: Dinheiro)
+export const OUTRAS = '__outras'
 
 export function bancoDaConta(c: Conta): string | undefined {
   return c.banco?.trim() || bancoPeloNome(c.nome)
@@ -34,7 +29,6 @@ export function opcoesDeVisao(contas: Conta[]): OpcaoVisao[] {
   return lista
 }
 
-/** Mantém só as contas da visão e os itens ligados a elas. Categorias e regras não mudam. */
 export function filtrarPorVisao<T extends Dados>(d: T, visao: string): T {
   if (visao === TODOS) return d
   const contas = d.contas.filter((c) => {

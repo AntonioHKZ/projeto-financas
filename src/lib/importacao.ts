@@ -15,29 +15,18 @@ export interface LinhaRevisao {
   acao: Acao
   categoriaId?: string
   categoriaSugerida?: string
-  aviso?: string // por que veio desmarcado / observação
+  aviso?: string
   sugestaoAssinatura?: boolean
 }
 
-/**
- * Categoria sugerida que ainda não existe: o id provisório é "nova:<Nome>" e ela só é
- * criada de verdade quando o usuário confirma a importação (e só se for usada).
- */
 export const PREFIXO_NOVA = 'nova:'
 export const ehNova = (id?: string) => !!id && id.startsWith(PREFIXO_NOVA)
 
-/** Categorias padrão que o usuário ainda não tem, oferecidas na revisão como "(nova)". */
 export function categoriasNovasDisponiveis(existentes: Categoria[]): Categoria[] {
   const tem = new Set(existentes.map((c) => normalizar(c.nome)))
   return CATEGORIAS_PADRAO.filter((c) => !tem.has(normalizar(c.nome))).map((c) => ({ ...c, id: PREFIXO_NOVA + c.nome }))
 }
 
-/**
- * Categoria sugerida para um item, nesta ordem:
- *  1) regra criada pelo usuário  2) mesmo estabelecimento já lançado antes
- *  3) palavra-chave do estabelecimento  4) categoria que o banco informou no arquivo
- * Devolve o id de uma categoria existente ou "nova:<Nome>" quando a sugerida ainda não existe.
- */
 export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' | 'regras' | 'lancamentos'>, categoriaBanco?: string): string | undefined {
   const n = normalizar(desc)
   const regra = [...dados.regras].sort((a, b) => b.contem.length - a.contem.length).find((r) => n.includes(normalizar(r.contem)))
@@ -63,7 +52,6 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
 
     if (hashes.has(t.hash)) { incluir = false; aviso = 'Já importado antes' }
 
-    // assinatura já cadastrada?
     const mes = t.data.slice(0, 7)
     const chave = n.split(/[^a-z0-9]+/).find((w) => w.length >= 4) ?? n
     const recJa = dados.recorrentes.find((r) => {
@@ -73,7 +61,6 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
     })
     if (incluir && t.tipo === 'despesa' && !t.parcela && recJa) { incluir = false; aviso = `Já cadastrada como recorrente (“${recJa.descricao}”)` }
 
-    // sugestão de assinatura: nome conhecido ou repete em meses diferentes com valor parecido
     let sugestaoAssinatura = false
     if (t.tipo === 'despesa' && !t.parcela && !recJa) {
       const conhecida = ASSINATURAS_CONHECIDAS.some((p) => contemPalavra(n, p))
@@ -84,7 +71,6 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
       if (sugestaoAssinatura && incluir) acao = 'assinatura'
     }
 
-    // parcelado já existente (fatura anterior importada)?
     if (t.parcela && incluir) {
       const existe = dados.parcelados.some((p) => normalizar(p.descricao) === n && parecido(p.valorParcela, t.valor) && p.parcelas === t.parcela!.total)
       if (existe) { incluir = false; aviso = 'Compra parcelada já cadastrada' }
@@ -99,10 +85,6 @@ const COR_BANCO: Record<string, string> = {
   'C6 Bank': '#242424', 'Banco do Brasil': '#f8d117', 'Caixa': '#005ca9', 'PicPay': '#21c25e', 'Mercado Pago': '#00b1ea',
 }
 
-/**
- * Conta/cartão onde a importação vai cair: uma existente do mesmo banco e tipo; se o banco é conhecido
- * e não existe, cria "<Banco> Cartão/Conta"; senão usa a primeira do tipo (o usuário pode trocar na revisão).
- */
 export function contaDestino(fonte: FonteImport, contas: Conta[], banco?: string): { contaId: string } | { nova: Conta } {
   const tipo = fonte === 'cartao' ? 'cartao' : 'conta'
   const doTipo = contas.filter((c) => c.tipo === tipo)
@@ -111,24 +93,22 @@ export function contaDestino(fonte: FonteImport, contas: Conta[], banco?: string
     if (achada) return { contaId: achada.id }
   } else if (doTipo.length) return { contaId: doTipo[0].id }
   const nome = banco ? `${banco} ${fonte === 'cartao' ? 'Cartão' : 'Conta'}` : fonte === 'cartao' ? 'Cartão de crédito' : 'Conta corrente'
-  // só é gravada quando o usuário confirma a importação
   return { nova: { id: uid(), nome, tipo, banco, cor: (banco && COR_BANCO[banco]) || '#64748b', diaVencimento: fonte === 'cartao' ? 10 : undefined } }
 }
 
 export interface ResumoImport {
   avulsos: number; parcelados: number; assinaturas: number; regras: number
-  categoriasCriadas: string[] // ex.: ["🍔 Alimentação", "🚗 Transporte"]
-  mesPrincipal?: string // mês com mais itens importados (para abrir o extrato)
+  categoriasCriadas: string[]
+  mesPrincipal?: string
 }
 
 export async function salvarImportacao(linhas: LinhaRevisao[], opts: { fonte: FonteImport; contaId: string; contaNova?: Conta; mesFatura?: string; dados: Dados }): Promise<ResumoImport> {
   const { fonte, contaId, contaNova, mesFatura, dados } = opts
-  if (contaNova && contaNova.id === contaId) await db.contas.add(contaNova)
+  const criarConta = !!contaNova && contaNova.id === contaId
   const conta = contaNova?.id === contaId ? contaNova : dados.contas.find((c) => c.id === contaId)
   const venc = conta?.diaVencimento ?? 10
   const sel = linhas.filter((l) => l.incluir)
 
-  // cria só as categorias sugeridas ("nova:…") que foram de fato usadas
   const novas: Categoria[] = []
   const idReal = new Map<string, string>()
   for (const l of sel) {
@@ -173,7 +153,6 @@ export async function salvarImportacao(linhas: LinhaRevisao[], opts: { fonte: Fo
     }
   }
 
-  // aprende regras: quando o usuário trocou a categoria sugerida
   const regras: Regra[] = []
   const existentes = new Set(dados.regras.map((r) => normalizar(r.contem)))
   for (const l of sel) {
@@ -185,7 +164,8 @@ export async function salvarImportacao(linhas: LinhaRevisao[], opts: { fonte: Fo
     if (real) regras.push({ id: uid(), contem, categoriaId: real })
   }
 
-  await db.transaction('rw', [db.categorias, db.lancamentos, db.parcelados, db.recorrentes, db.regras], async () => {
+  await db.transaction('rw', [db.contas, db.categorias, db.lancamentos, db.parcelados, db.recorrentes, db.regras], async () => {
+    if (criarConta) await db.contas.add(contaNova!)
     if (novas.length) await db.categorias.bulkAdd(novas)
     if (lancamentos.length) await db.lancamentos.bulkAdd(lancamentos)
     if (parcelados.length) await db.parcelados.bulkAdd(parcelados)

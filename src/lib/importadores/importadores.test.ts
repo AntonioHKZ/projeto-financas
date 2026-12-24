@@ -37,7 +37,6 @@ const OFX_CARTAO = `OFXHEADER:100
 <STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261007000000[-3:BRT]<TRNAMT>500.00<FITID>f2<MEMO>Pagamento recebido</STMTTRN>
 </BANKTRANLIST></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>`
 
-// CSV "de outro banco": separador ;, valores BR, linhas de informação antes do cabeçalho
 const CSV_CONTA_GENERICO = `Extrato Conta Corrente
 Conta ;12345-6
 Data Lançamento;Histórico;Descrição;Valor;Saldo
@@ -89,6 +88,10 @@ describe('OFX de qualquer banco', () => {
     expect(r.fonte).toBe('cartao')
     expect(r.transacoes[0]).toMatchObject({ valor: 9990, tipo: 'despesa', parcela: { n: 2, total: 4 } })
     expect(r.transacoes[1].ignorarPadrao).toBeTruthy()
+  })
+  it('aceita valor com vírgula e separador de milhar', () => {
+    const r = pronto(lerArquivo(OFX_ITAU.replace('-99.90', '-1.234,56')))
+    expect(r.transacoes[0]).toMatchObject({ valor: 123456, tipo: 'despesa' })
   })
 })
 
@@ -145,7 +148,7 @@ describe('utilidades', () => {
     expect(limparDescConta('Compra no débito via NuPay - XYZ')).toBe('XYZ')
   })
   it('decodificar arquivos em Windows-1252', () => {
-    const bytes = new Uint8Array([0x48, 0x69, 0x73, 0x74, 0xf3, 0x72, 0x69, 0x63, 0x6f]) // "Histórico" em latin1
+    const bytes = new Uint8Array([0x48, 0x69, 0x73, 0x74, 0xf3, 0x72, 0x69, 0x63, 0x6f])
     expect(decodificar(bytes.buffer)).toBe('Histórico')
   })
   it('gerarMes coloca a parcela certa no mês', () => {

@@ -202,7 +202,6 @@ function Regras({ dados }: { dados: Dados }) {
   )
 }
 
-/** Limite mensal da categoria: edita localmente e grava ao sair do campo (vazio = sem limite). */
 function CampoLimite({ valor, salvar }: { valor?: Centavos; salvar: (v?: Centavos) => void }) {
   const [v, setV] = useState(valor ?? 0)
   return <InputMoeda valor={v} onChange={setV} vazioQuandoZero placeholder="—" onBlur={() => v !== (valor ?? 0) && salvar(v > 0 ? v : undefined)} />

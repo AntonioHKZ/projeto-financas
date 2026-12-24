@@ -2,19 +2,12 @@ import type { Mes } from './types'
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
-/**
- * Dinheiro é guardado sempre em CENTAVOS (número inteiro) para evitar erros de arredondamento
- * (0,1 + 0,2 ≠ 0,3 em ponto flutuante). Só na hora de mostrar é que vira "R$ 1.234,56".
- */
 export type Centavos = number
 
-/** 123456 → "R$ 1.234,56" */
 export const moeda = (c: Centavos) => brl.format(c / 100)
 
-/** 1234.56 (reais) → 123456 (centavos) */
 export const paraCentavos = (reais: number): Centavos => Math.round(reais * 100)
 
-/** 123456 → "1.234,56" (sem o "R$"), usado nos campos de valor */
 export const formatarCentavos = (c: Centavos) =>
   (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -40,7 +33,6 @@ export function addMes(m: Mes, n: number): Mes {
   return `${Math.floor(total / 12)}-${pad((total % 12) + 1)}`
 }
 
-/** quantos meses de a até b (b - a) */
 export function diffMes(a: Mes, b: Mes): number {
   const [ya, ma] = a.split('-').map(Number)
   const [yb, mb] = b.split('-').map(Number)
@@ -71,7 +63,6 @@ export function dataBR(iso?: string): string {
   return `${d}/${m}/${y.slice(2)}`
 }
 
-/** normaliza texto: minúsculas, sem acento, sem espaços extras */
 export function normalizar(s: string): string {
   return s
     .normalize('NFD')

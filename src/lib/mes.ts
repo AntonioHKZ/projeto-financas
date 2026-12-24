@@ -2,7 +2,6 @@ import type { Dados, ItemMes, Mes, Parcelado, Recorrente } from './types'
 import { addMes, dataNoMes, diffMes, mesDe } from './format'
 import { enesimoDiaUtil, rotuloDiaUtil } from './diasUteis'
 
-/** Meses passados contam como pagos por padrão. */
 export function pagoPadrao(m: Mes, hoje: Mes = mesDe()): boolean {
   return diffMes(m, hoje) > 0
 }
@@ -23,7 +22,10 @@ export function recorrenteAtivo(r: Recorrente, m: Mes): boolean {
   return true
 }
 
-/** Data em que o recorrente cai no mês: dia fixo ou N-ésimo dia útil. */
+export function recorrenteEncerrado(r: Recorrente, hoje: Mes = mesDe()): boolean {
+  return !!r.fim && diffMes(r.fim, hoje) >= 0
+}
+
 export function dataDoRecorrente(r: Recorrente, m: Mes): string {
   return r.diaUtil ? enesimoDiaUtil(m, r.dia, r.sabadoUtil ?? true) : dataNoMes(m, r.dia)
 }

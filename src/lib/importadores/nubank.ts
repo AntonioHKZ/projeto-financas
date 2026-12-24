@@ -1,4 +1,3 @@
-/** Formatos CSV conhecidos do Nubank (reconhecidos automaticamente pelo cabeçalho). */
 import { arred, normalizar, paraCentavos } from '../format'
 import type { ResultadoParse, TransacaoBruta } from './tipos'
 import { contador, extrairParcela, hashTexto, limparCategoriaBanco, limparDescConta, mesFaturaSugerido, motivoIgnorar, valorNum } from './util'
@@ -11,11 +10,10 @@ export function ehExtratoNubank(cab: string[]) {
   return cab.includes('data') && cab.includes('valor') && cab.includes('identificador')
 }
 
-/** Fatura do cartão: date,title,amount — valor positivo = compra. */
 export function parseFaturaNubank(linhas: string[][], nomeArquivo?: string): ResultadoParse {
   const cab = linhas[0].map((c) => normalizar(c))
   const iD = cab.indexOf('date'), iT = cab.indexOf('title'), iA = cab.indexOf('amount')
-  const iC = cab.indexOf('category') // só nas exportações antigas do Nubank
+  const iC = cab.indexOf('category')
   const unico = contador()
   const transacoes: TransacaoBruta[] = []
   for (const l of linhas.slice(1)) {
@@ -36,7 +34,6 @@ export function parseFaturaNubank(linhas: string[][], nomeArquivo?: string): Res
   return { formato: 'CSV · fatura do cartão Nubank', banco: 'Nubank', fonte: 'cartao', transacoes, mesFatura: mesFaturaSugerido(transacoes, nomeArquivo) }
 }
 
-/** Extrato da conta: Data,Valor,Identificador,Descrição — valor negativo = saída. */
 export function parseExtratoNubank(linhas: string[][]): ResultadoParse {
   const cab = linhas[0].map((c) => normalizar(c))
   const iD = cab.indexOf('data'), iV = cab.indexOf('valor'), iI = cab.indexOf('identificador')

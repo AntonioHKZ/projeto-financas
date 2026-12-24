@@ -1,7 +1,6 @@
 import { addMes, normalizar } from '../format'
 import type { TransacaoBruta } from './tipos'
 
-/** Lê o arquivo como texto: tenta UTF-8 e, se aparecerem caracteres inválidos, usa Windows-1252 (comum em bancos). */
 export function decodificar(buf: ArrayBuffer): string {
   const utf8 = new TextDecoder('utf-8').decode(buf)
   if (!utf8.includes('�')) return utf8
@@ -12,7 +11,6 @@ function detectarSeparador(texto: string): string {
   const amostra = texto.split(/\r?\n/).slice(0, 8).join('\n')
   const conta = (c: string) => amostra.split(c).length - 1
   const cands = [';', '\t', ',']
-  // ';' e TAB ganham de ',' porque vírgula também aparece em valores brasileiros (1.234,56)
   for (const c of cands.slice(0, 2)) if (conta(c) > 0 && conta(c) >= conta(',') / 2) return c
   return ','
 }
@@ -42,13 +40,12 @@ export function lerCSV(texto: string): string[][] {
   return linhas
 }
 
-/** Converte "1.234,56", "-1234.56", "R$ 12,90", "(12,90)" em número. NaN se não for valor. */
 export function valorNum(s: string): number {
   let t = (s ?? '').trim().replace(/R\$|\s/gi, '')
   if (!t) return NaN
   let neg = false
   if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1) }
-  if (/[dD]$/.test(t)) { neg = true; t = t.slice(0, -1) } // alguns bancos usam "12,90 D"
+  if (/[dD]$/.test(t)) { neg = true; t = t.slice(0, -1) }
   t = t.replace(/[cC]$/, '')
   if (!/^[+-]?[\d.,]+$/.test(t)) return NaN
   let n: number
@@ -57,7 +54,6 @@ export function valorNum(s: string): number {
   return neg ? -Math.abs(n) : n
 }
 
-/** Aceita DD/MM/AAAA, DD/MM/AA, AAAA-MM-DD, DD-MM-AAAA, DD.MM.AAAA (com ou sem hora). */
 export function parseData(s: string): string | undefined {
   const t = (s ?? '').trim()
   let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/)
@@ -71,9 +67,8 @@ export function parseData(s: string): string | undefined {
 }
 
 const RE_PARCELA = /\s*-?\s*(?:parcela|parc\.?)\s*(\d{1,3})\s*(?:\/|de)\s*(\d{1,3})\s*$/i
-const RE_PARCELA_CURTA = /\s+(\d{1,2})\/(\d{1,2})\s*$/ // "LOJA X 03/10" (comum em faturas de outros bancos)
+const RE_PARCELA_CURTA = /\s+(\d{1,2})\/(\d{1,2})\s*$/
 
-/** `curto` aceita também "LOJA 03/10" — só faz sentido em faturas de cartão. */
 export function extrairParcela(desc: string, curto = false): { base: string; parcela?: { n: number; total: number } } {
   for (const re of curto ? [RE_PARCELA, RE_PARCELA_CURTA] : [RE_PARCELA]) {
     const m = desc.match(re)
@@ -84,7 +79,6 @@ export function extrairParcela(desc: string, curto = false): { base: string; par
   return { base: desc.trim() }
 }
 
-/** Deixa descrições de extrato mais legíveis (Pix, débito, boleto). */
 export function limparDescConta(desc: string): string {
   const d = desc.trim().replace(/\s+/g, ' ')
   const pix = d.match(/^(?:Transfer[eê]ncia )?(enviada|recebida|enviado|recebido)(?: pelo| via)? Pix - ([^-]+)/i)
@@ -97,7 +91,6 @@ export function limparDescConta(desc: string): string {
     .trim()
 }
 
-/** Motivos para uma transação vir desmarcada por padrão (pagamento de fatura, aplicações). */
 export function motivoIgnorar(desc: string, fonte: 'cartao' | 'conta', tipo: 'despesa' | 'receita'): string | undefined {
   if (/pagamento (de |da )?fatura|pagamento recebido|pgto\.? fatura|pag fatura|pagto cartao/i.test(desc)) return 'pagamento da fatura'
   if (fonte === 'conta' && /aplica[cç][aã]o|resgate|rdb|cdb|caixinha|poupan[cç]a|dinheiro guardado|dinheiro resgatado|invest/i.test(desc))
@@ -106,7 +99,6 @@ export function motivoIgnorar(desc: string, fonte: 'cartao' | 'conta', tipo: 'de
   return undefined
 }
 
-/** Categoria informada pelo banco: tira espaços e descarta vazios como "-" ou "n/a". */
 export function limparCategoriaBanco(c?: string): string | undefined {
   const t = (c ?? '').trim().replace(/\s+/g, ' ')
   return /[a-zA-ZÀ-ÿ]{2}/.test(t) && !/^(n\/?a|sem categoria)$/i.test(t) ? t : undefined
@@ -118,7 +110,6 @@ export function hashTexto(s: string): string {
   return (h >>> 0).toString(36)
 }
 
-/** Adiciona sufixo quando a mesma chave se repete no arquivo (ex.: 2 Ubers iguais no mesmo dia). */
 export function contador() {
   const vistos = new Map<string, number>()
   return (chave: string) => {
@@ -128,7 +119,6 @@ export function contador() {
   }
 }
 
-/** Mês de vencimento da fatura: data no nome do arquivo, senão o mês seguinte à última compra. */
 export function mesFaturaSugerido(ts: TransacaoBruta[], nomeArquivo?: string): string | undefined {
   const m = nomeArquivo?.match(/(20\d{2})-(\d{2})-(\d{2})/)
   if (m) return `${m[1]}-${m[2]}`

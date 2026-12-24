@@ -16,7 +16,7 @@ describe('categorias sugeridas na importação', () => {
     expect(uber.categoriaId).toBe(PREFIXO_NOVA + 'Transporte')
     expect(ifood.categoriaId).toBe(PREFIXO_NOVA + 'Alimentação')
     expect(ehNova(uber.categoriaId)).toBe(true)
-    expect(loja.categoriaId).toBeUndefined() // não reconhecido: continua sem categoria
+    expect(loja.categoriaId).toBeUndefined()
   })
 
   it('usa a categoria existente em vez de sugerir nova', () => {

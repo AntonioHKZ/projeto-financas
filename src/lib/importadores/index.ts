@@ -1,10 +1,3 @@
-/**
- * Ponto de entrada da importação de extratos/faturas. Tudo roda localmente no navegador.
- *
- * Ordem: OFX (padrão de qualquer banco) → formatos conhecidos (Nubank) → CSV genérico
- * (o usuário confirma as colunas). Para adicionar um banco com formato próprio, crie um
- * arquivo como nubank.ts e registre-o em FORMATOS_CSV.
- */
 import { normalizar } from '../format'
 import type { Leitura, ResultadoParse } from './tipos'
 import { bancoPeloNome, lerCSV } from './util'

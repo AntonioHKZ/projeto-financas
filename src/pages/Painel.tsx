@@ -28,7 +28,7 @@ function BoasVindas() {
   )
 }
 
-const COR_GRUPO ={ parcelas: '#f59e0b', fixas: '#6366f1', avulsos: '#0ea5e9' }
+const COR_GRUPO = { parcelas: '#f59e0b', fixas: '#6366f1', avulsos: '#0ea5e9' }
 
 export default function Painel({ dados }: { dados: Dados }) {
   const { mes, setMes, ir } = useApp()
@@ -39,7 +39,6 @@ export default function Painel({ dados }: { dados: Dados }) {
   const porCategoria = useMemo(() => {
     const m = new Map<string, number>()
     for (const i of itens) if (i.tipo === 'despesa') {
-      // categoria apagada conta como "Sem categoria"
       const k = dados.categorias.some((c) => c.id === i.categoriaId) ? i.categoriaId! : ''
       m.set(k, (m.get(k) ?? 0) + i.valor)
     }

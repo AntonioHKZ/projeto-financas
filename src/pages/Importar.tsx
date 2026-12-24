@@ -61,7 +61,6 @@ export default function Importar({ dados }: { dados: Dados }) {
 
   const mudar = (id: string, m: Partial<LinhaRevisao>) => setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, ...m } : l)))
 
-  // categorias padrão que ainda não existem aparecem na lista como "(nova)"; só são criadas se usadas
   const categoriasRevisao = useMemo(() => [
     ...dados.categorias,
     ...categoriasNovasDisponiveis(dados.categorias).map((c) => ({ ...c, nome: `${c.nome} (nova)` })),

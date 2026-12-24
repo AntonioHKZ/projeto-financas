@@ -2,8 +2,8 @@ import { Pencil, Trash2, Plus, Ban, RotateCcw } from 'lucide-react'
 import { useApp } from '../app/contexto'
 import { Cabecalho } from '../components/Cabecalho'
 import { BadgeCategoria, Vazio } from '../components/ui'
-import { diffMes, mesDe, moeda, nomeMes } from '../lib/format'
-import { custoMensal } from '../lib/mes'
+import { mesDe, moeda, nomeMes } from '../lib/format'
+import { custoMensal, recorrenteEncerrado } from '../lib/mes'
 import { rotuloDiaUtil } from '../lib/diasUteis'
 import { db } from '../lib/db'
 import { avisar, confirmar } from '../components/Dialogos'
@@ -18,7 +18,7 @@ const SECOES: { tipo: TipoRecorrente; titulo: string; emoji: string }[] = [
 export default function Assinaturas({ dados }: { dados: Dados }) {
   const { editar } = useApp()
   const hoje = mesDe()
-  const ativa = (r: Recorrente) => !r.fim || diffMes(hoje, r.fim) >= 0
+  const ativa = (r: Recorrente) => !recorrenteEncerrado(r, hoje)
 
   const cancelar = async (r: Recorrente) => {
     if (!(await confirmar({ titulo: `Cancelar ${r.descricao}?`, mensagem: `A última cobrança fica em ${nomeMes(hoje).toLowerCase()}. O histórico é mantido e dá para reativar depois.`, acao: 'Cancelar assinatura', cancelar: 'Voltar' }))) return

@@ -17,14 +17,14 @@ describe('palavras-chave do estabelecimento', () => {
     for (const [desc, esperado] of casos) expect([desc, categoriaPorPalavra(desc)]).toEqual([desc, esperado])
   })
   it('quando mais de uma palavra bate, vence a mais específica', () => {
-    expect(categoriaPorPalavra('MAX ATACADISTA')).toBe('Mercado') // e não Assinaturas por "max"
+    expect(categoriaPorPalavra('MAX ATACADISTA')).toBe('Mercado')
     expect(categoriaPorPalavra('Max')).toBe('Assinaturas')
-    expect(categoriaPorPalavra('MERCADO LIVRE')).toBe('Compras') // e não Mercado por "mercado"
-    expect(categoriaPorPalavra('UBER EATS')).toBe('Alimentação') // e não Transporte por "uber"
-    expect(categoriaPorPalavra('Amazon Prime')).toBe('Assinaturas') // e não Compras por "amazon"
+    expect(categoriaPorPalavra('MERCADO LIVRE')).toBe('Compras')
+    expect(categoriaPorPalavra('UBER EATS')).toBe('Alimentação')
+    expect(categoriaPorPalavra('Amazon Prime')).toBe('Assinaturas')
   })
   it('não confunde pedaço de palavra', () => {
-    expect(categoriaPorPalavra('BARBEARIA DO ZE')).toBeUndefined() // "bar" só vale como palavra inteira
+    expect(categoriaPorPalavra('BARBEARIA DO ZE')).toBeUndefined()
     expect(categoriaPorPalavra('Loja Qualquer')).toBeUndefined()
   })
   it('só usa categorias que existem na lista padrão', () => {
@@ -67,11 +67,11 @@ describe('categoria informada pelo banco', () => {
   it('usa a categoria do banco quando o nome da loja não diz nada', () => {
     const linhas = analisar(ler(), vazio)
     const cat = (desc: string) => linhas.find((l) => l.t.descBase.startsWith(desc))!.categoriaId
-    expect(cat('LOJA DE ROUPAS')).toBe(PREFIXO_NOVA + 'Compras') // veio do banco (VESTUÁRIO)
-    expect(cat('COMERCIO XYZ')).toBe(PREFIXO_NOVA + 'Compras') // veio do banco (PET SHOP)
-    expect(cat('NETFLIX')).toBe(PREFIXO_NOVA + 'Assinaturas') // a loja é mais específica que "SERVIÇOS"
+    expect(cat('LOJA DE ROUPAS')).toBe(PREFIXO_NOVA + 'Compras')
+    expect(cat('COMERCIO XYZ')).toBe(PREFIXO_NOVA + 'Compras')
+    expect(cat('NETFLIX')).toBe(PREFIXO_NOVA + 'Assinaturas')
     expect(cat('RESTAURANTE')).toBe(PREFIXO_NOVA + 'Alimentação')
-    expect(cat('ESTABELECIMENTO ABC')).toBeUndefined() // banco usou um nome que não conhecemos
+    expect(cat('ESTABELECIMENTO ABC')).toBeUndefined()
   })
 
   it('regra do usuário continua valendo mais que a categoria do banco', () => {

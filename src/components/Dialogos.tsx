@@ -1,19 +1,12 @@
-/**
- * Caixas de confirmação e avisos do próprio app (no lugar de window.confirm / window.alert).
- *
- *   if (await confirmar({ titulo: 'Excluir?', mensagem: '...', acao: 'Excluir', perigo: true })) { ... }
- *   avisar('Backup restaurado!')            // aviso verde que some sozinho
- *   avisar('Arquivo inválido', 'erro')
- */
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, HelpCircle, X, XCircle } from 'lucide-react'
 
 interface OpcoesConfirmar {
   titulo: string
   mensagem?: ReactNode
-  acao?: string // texto do botão de confirmar
+  acao?: string
   cancelar?: string
-  perigo?: boolean // botão vermelho, para ações destrutivas
+  perigo?: boolean
 }
 
 interface Pedido extends OpcoesConfirmar { responder: (ok: boolean) => void }
@@ -46,7 +39,6 @@ function fecharAviso(id: number) {
   notificar()
 }
 
-/** Montado uma vez no App. */
 export function Dialogos() {
   const p = useSyncExternalStore(assinar, () => pedido)
   const lista = useSyncExternalStore(assinar, () => avisos)

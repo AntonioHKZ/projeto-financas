@@ -1,9 +1,7 @@
-/** OFX: formato padrão aceito pela maioria dos bancos brasileiros (extrato e, em alguns, fatura). */
 import { arred, normalizar, paraCentavos } from '../format'
 import type { FonteImport, ResultadoParse, TransacaoBruta } from './tipos'
-import { bancoPeloNome, contador, extrairParcela, hashTexto, limparDescConta, mesFaturaSugerido, motivoIgnorar, slug } from './util'
+import { bancoPeloNome, contador, extrairParcela, hashTexto, limparDescConta, mesFaturaSugerido, motivoIgnorar, slug, valorNum } from './util'
 
-// código COMPE → nome
 const CODIGOS: Record<string, string> = {
   '001': 'Banco do Brasil', '033': 'Santander', '077': 'Inter', '104': 'Caixa', '208': 'BTG', '237': 'Bradesco',
   '260': 'Nubank', '290': 'PagBank', '323': 'Mercado Pago', '336': 'C6 Bank', '341': 'Itaú', '380': 'PicPay',
@@ -31,14 +29,14 @@ export function parseOFX(texto: string, nomeArquivo?: string): ResultadoParse {
   const transacoes: TransacaoBruta[] = []
   for (const b of blocos) {
     const dt = tag(b, 'DTPOSTED') ?? ''
-    const v = Number((tag(b, 'TRNAMT') ?? '').replace(',', '.'))
+    const v = valorNum(tag(b, 'TRNAMT') ?? '')
     const memo = tag(b, 'MEMO') || tag(b, 'NAME') || ''
     const fitid = tag(b, 'FITID')
     if (!/^\d{8}/.test(dt) || !Number.isFinite(v) || v === 0) continue
     const data = `${dt.slice(0, 4)}-${dt.slice(4, 6)}-${dt.slice(6, 8)}`
     const desc = cartao ? memo.trim() : limparDescConta(memo)
     const { base, parcela } = extrairParcela(desc, cartao)
-    const tipo = v < 0 ? 'despesa' : 'receita' // no OFX, gasto é sempre negativo (conta e cartão)
+    const tipo = v < 0 ? 'despesa' : 'receita'
     transacoes.push({
       fonte, data, descricao: desc, descBase: base, valor: paraCentavos(Math.abs(v)), tipo,
       parcela: tipo === 'despesa' ? parcela : undefined,

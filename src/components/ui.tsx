@@ -25,13 +25,8 @@ export function Modal({ titulo, aberto, fechar, children, largo }: { titulo: str
   )
 }
 
-const MAX_DIGITOS = 11 // até R$ 999.999.999,99
+const MAX_DIGITOS = 11
 
-/**
- * Campo de dinheiro: guarda e devolve CENTAVOS (inteiro) e mostra "R$ 1.234,56".
- * Só aceita números — os dígitos entram pela direita, como numa maquininha de cartão
- * (digitar 1, 2, 3, 4 → R$ 12,34). Colar "R$ 1.234,56" ou "1234.56" também funciona.
- */
 export function InputMoeda({ valor, onChange, onBlur, vazioQuandoZero, placeholder = 'R$ 0,00', autoFocus, id, className = '' }: {
   valor: Centavos
   onChange: (centavos: Centavos) => void
@@ -63,7 +58,6 @@ export function InputMoeda({ valor, onChange, onBlur, vazioQuandoZero, placehold
         if (Number.isFinite(reais)) { e.preventDefault(); onChange(Math.min(paraCentavos(Math.abs(reais)), 10 ** MAX_DIGITOS - 1)) }
       }}
       onKeyDown={(e) => {
-        // cursor sempre no fim: Delete zera, setas/Home não "entram" no meio do número
         if (e.key === 'Delete') { e.preventDefault(); onChange(0) }
       }}
       onFocus={(e) => { const el = e.currentTarget; requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length)) }}

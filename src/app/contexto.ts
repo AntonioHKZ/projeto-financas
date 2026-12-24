@@ -2,7 +2,6 @@ import { createContext, useContext } from 'react'
 import type { Lancamento, Mes, Parcelado, Recorrente } from '../lib/types'
 import type { OpcaoVisao } from '../lib/visao'
 
-/** Valor do filtro de categoria que mostra os itens sem categoria (ou com categoria apagada). */
 export const SEM_CATEGORIA = '__sem'
 
 export type Pagina = 'painel' | 'extrato' | 'parcelados' | 'assinaturas' | 'importar' | 'personalizar'
@@ -23,7 +22,7 @@ export interface Ctx {
   ir: (p: Pagina, filtros?: FiltrosExtrato) => void
   filtrosIniciais: FiltrosExtrato
   editar: (e: Edicao) => void
-  visao: string // '' = todos os bancos
+  visao: string
   setVisao: (v: string) => void
   opcoesVisao: OpcaoVisao[]
 }

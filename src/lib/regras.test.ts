@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ehDiaUtil, enesimoDiaUtil, pascoa } from './diasUteis'
-import { dataDoRecorrente } from './mes'
+import { dataDoRecorrente, recorrenteAtivo, recorrenteEncerrado } from './mes'
 import { filtrarPorVisao, opcoesDeVisao, OUTRAS, TODOS } from './visao'
 import type { Dados, Recorrente } from './types'
 
@@ -10,16 +10,14 @@ describe('dias úteis', () => {
     expect(pascoa(2025).toDateString()).toBe(new Date(2025, 3, 20).toDateString())
   })
   it('pula domingos e feriados (Finados, Sexta-feira Santa)', () => {
-    expect(ehDiaUtil(2026, 11, 1)).toBe(false) // domingo
-    expect(ehDiaUtil(2026, 11, 2)).toBe(false) // Finados
-    expect(ehDiaUtil(2026, 4, 3)).toBe(false) // Sexta-feira Santa
+    expect(ehDiaUtil(2026, 11, 1)).toBe(false)
+    expect(ehDiaUtil(2026, 11, 2)).toBe(false)
+    expect(ehDiaUtil(2026, 4, 3)).toBe(false)
     expect(ehDiaUtil(2026, 11, 3)).toBe(true)
   })
   it('5º dia útil: sábado conta (CLT) ou não', () => {
-    // nov/2026: 1 dom, 2 Finados → 3,4,5,6 (seg-sex) e 7 (sáb)
     expect(enesimoDiaUtil('2026-11', 5, true)).toBe('2026-11-07')
     expect(enesimoDiaUtil('2026-11', 5, false)).toBe('2026-11-09')
-    // jan/2027: 1 é feriado (sexta)
     expect(enesimoDiaUtil('2027-01', 5, true)).toBe('2027-01-07')
     expect(enesimoDiaUtil('2027-01', 5, false)).toBe('2027-01-08')
   })
@@ -31,12 +29,26 @@ describe('dias úteis', () => {
   })
 })
 
+describe('cancelar recorrente', () => {
+  const r: Recorrente = { id: '1', tipo: 'assinatura', descricao: 'Netflix', valor: 4490, frequencia: 'mensal', dia: 8, inicio: '2026-01', pagos: {} }
+  it('cancelada neste mês já aparece como encerrada, mas ainda cobra neste mês', () => {
+    const cancelada = { ...r, fim: '2026-11' }
+    expect(recorrenteEncerrado(cancelada, '2026-11')).toBe(true)
+    expect(recorrenteAtivo(cancelada, '2026-11')).toBe(true)
+    expect(recorrenteAtivo(cancelada, '2026-12')).toBe(false)
+  })
+  it('com fim no futuro continua ativa', () => {
+    expect(recorrenteEncerrado({ ...r, fim: '2027-02' }, '2026-11')).toBe(false)
+    expect(recorrenteEncerrado(r, '2026-11')).toBe(false)
+  })
+})
+
 describe('visão por banco', () => {
   const dados: Dados = {
     categorias: [], regras: [],
     contas: [
-      { id: 'nu', nome: 'Nubank Cartão', tipo: 'cartao', cor: '#820ad1' }, // banco pelo nome
-      { id: 'in', nome: 'Cartão laranja', banco: 'Inter', tipo: 'cartao', cor: '#ff7a00' }, // banco explícito
+      { id: 'nu', nome: 'Nubank Cartão', tipo: 'cartao', cor: '#820ad1' },
+      { id: 'in', nome: 'Cartão laranja', banco: 'Inter', tipo: 'cartao', cor: '#ff7a00' },
       { id: 'din', nome: 'Dinheiro', tipo: 'dinheiro', cor: '#16a34a' },
     ],
     lancamentos: [
