@@ -1,6 +1,6 @@
 import { arred, normalizar, paraCentavos } from '../format'
 import type { FonteImport, ResultadoParse, TransacaoBruta } from './tipos'
-import { bancoPeloNome, contador, extrairParcela, hashTexto, limparDescConta, mesFaturaSugerido, motivoIgnorar, slug, valorNum } from './util'
+import { bancoPeloNome, contador, extrairParcela, hashTexto, limparDescConta, mesFaturaSugerido, motivoIgnorar, slug, valorComPontoDecimal } from './util'
 
 const CODIGOS: Record<string, string> = {
   '001': 'Banco do Brasil', '033': 'Santander', '077': 'Inter', '104': 'Caixa', '208': 'BTG', '237': 'Bradesco',
@@ -29,7 +29,7 @@ export function parseOFX(texto: string, nomeArquivo?: string): ResultadoParse {
   const transacoes: TransacaoBruta[] = []
   for (const b of blocos) {
     const dt = tag(b, 'DTPOSTED') ?? ''
-    const v = valorNum(tag(b, 'TRNAMT') ?? '')
+    const v = valorComPontoDecimal(tag(b, 'TRNAMT') ?? '')
     const memo = tag(b, 'MEMO') || tag(b, 'NAME') || ''
     const fitid = tag(b, 'FITID')
     if (!/^\d{8}/.test(dt) || !Number.isFinite(v) || v === 0) continue

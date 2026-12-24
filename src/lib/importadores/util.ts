@@ -40,7 +40,32 @@ export function lerCSV(texto: string): string[][] {
   return linhas
 }
 
+const PONTO_DE_MILHAR = /^[+-]?[1-9]\d{0,2}(\.\d{3})+$/
+
 export function valorNum(s: string): number {
+  return lerValor(s, true)
+}
+
+export function valorComPontoDecimal(s: string): number {
+  return lerValor(s, false)
+}
+
+function soServeComPontoDecimal(s: string): boolean {
+  const digitos = (s ?? '').replace(/[^\d.,+-]/g, '')
+  return /\.\d+$/.test(digitos) && !PONTO_DE_MILHAR.test(digitos.replace(/^[+-]+/, '')) && Number.isFinite(valorComPontoDecimal(s))
+}
+
+const temVirgulaDecimal = (s: string) => /,\d{1,2}\D*$/.test(s)
+
+export function leitorDeValores(valores: string[]): (s: string) => number {
+  if (valores.some(temVirgulaDecimal) || !valores.some(soServeComPontoDecimal)) return valorNum
+  return (s) => {
+    const v = valorComPontoDecimal(s)
+    return Number.isFinite(v) ? v : valorNum(s)
+  }
+}
+
+function lerValor(s: string, aceitaPontoDeMilhar: boolean): number {
   let t = (s ?? '').trim().replace(/R\$|\s/gi, '')
   if (!t) return NaN
   let neg = false
@@ -49,7 +74,8 @@ export function valorNum(s: string): number {
   t = t.replace(/[cC]$/, '')
   if (!/^[+-]?[\d.,]+$/.test(t)) return NaN
   let n: number
-  if (/,\d{1,2}$/.test(t)) n = Number(t.replace(/\./g, '').replace(',', '.'))
+  if (aceitaPontoDeMilhar && PONTO_DE_MILHAR.test(t)) n = Number(t.replace(/\./g, ''))
+  else if (/,\d{1,2}$/.test(t)) n = Number(t.replace(/\./g, '').replace(',', '.'))
   else n = Number(t.replace(/,/g, ''))
   return neg ? -Math.abs(n) : n
 }
@@ -91,9 +117,13 @@ export function limparDescConta(desc: string): string {
     .trim()
 }
 
-export function motivoIgnorar(desc: string, fonte: 'cartao' | 'conta', tipo: 'despesa' | 'receita'): string | undefined {
-  if (/pagamento (de |da )?fatura|pagamento recebido|pgto\.? fatura|pag fatura|pagto cartao/i.test(desc)) return 'pagamento da fatura'
-  if (fonte === 'conta' && /aplica[cç][aã]o|resgate|rdb|cdb|caixinha|poupan[cç]a|dinheiro guardado|dinheiro resgatado|invest/i.test(desc))
+const PAGAMENTO_DE_FATURA = /pagamento (de |da )?fatura|pagamento recebido|pgto\.? fatura|pag fatura|pagto cartao/i
+const INVESTIMENTO = /aplica[cç][aã]o|resgate|rdb|cdb|caixinha|poupan[cç]a|dinheiro guardado|dinheiro resgatado|invest/i
+const HISTORICO_DE_COMPRA = /compra|pix/i
+
+export function motivoIgnorar(desc: string, fonte: 'cartao' | 'conta', tipo: 'despesa' | 'receita', historico = ''): string | undefined {
+  if (PAGAMENTO_DE_FATURA.test(historico) || PAGAMENTO_DE_FATURA.test(desc)) return 'pagamento da fatura'
+  if (fonte === 'conta' && INVESTIMENTO.test(HISTORICO_DE_COMPRA.test(historico) ? historico : `${historico} ${desc}`))
     return 'movimentação para investimento/caixinha'
   if (fonte === 'cartao' && tipo === 'receita') return 'crédito/estorno'
   return undefined

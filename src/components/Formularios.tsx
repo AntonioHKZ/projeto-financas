@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { db } from '../lib/db'
+import { avisoDaEdicao, salvarItem } from '../lib/edicao'
 import { dataBR, hojeISO, mesDe, moeda, uid } from '../lib/format'
 import { dataDoRecorrente, pagoPadrao } from '../lib/mes'
 import type { Dados, Lancamento, Parcelado, Recorrente } from '../lib/types'
@@ -54,8 +54,8 @@ function FormLancamento({ item, dados, fechar }: { item?: Lancamento; dados: Dad
   const salvar = async (e: FormEvent) => {
     e.preventDefault()
     if (!f.descricao.trim() || f.valor <= 0) return setErro('Preencha a descrição e um valor maior que zero.')
-    await db.lancamentos.put({ ...f, descricao: f.descricao.trim(), categoriaId: f.categoriaId || undefined, contaId: f.contaId || undefined })
-    avisar(item ? 'Lançamento atualizado.' : 'Lançamento salvo.')
+    const aprendizado = await salvarItem('lancamentos', { ...f, descricao: f.descricao.trim(), categoriaId: f.categoriaId || undefined, contaId: f.contaId || undefined })
+    avisar(avisoDaEdicao(item ? 'Lançamento atualizado.' : 'Lançamento salvo.', aprendizado))
     fechar()
   }
   return (
@@ -93,8 +93,8 @@ function FormParcelado({ item, dados, fechar }: { item?: Parcelado; dados: Dados
   const salvar = async (e: FormEvent) => {
     e.preventDefault()
     if (!f.descricao.trim() || !(parcela > 0) || f.parcelas < 1) return setErro('Preencha a descrição, o valor e o nº de parcelas.')
-    await db.parcelados.put({ ...f, descricao: f.descricao.trim(), valorParcela: parcela, categoriaId: f.categoriaId || undefined, contaId: f.contaId || undefined })
-    avisar(item ? 'Alterações salvas.' : 'Salvo.')
+    const aprendizado = await salvarItem('parcelados', { ...f, descricao: f.descricao.trim(), valorParcela: parcela, categoriaId: f.categoriaId || undefined, contaId: f.contaId || undefined })
+    avisar(avisoDaEdicao(item ? 'Alterações salvas.' : 'Salvo.', aprendizado))
     fechar()
   }
   return (
@@ -131,8 +131,8 @@ function FormRecorrente({ item, tipoInicial, dados, fechar }: { item?: Recorrent
     e.preventDefault()
     if (!f.descricao.trim() || f.valor <= 0) return setErro('Preencha a descrição e um valor maior que zero.')
     if (!(f.dia >= 1 && f.dia <= maxDia)) return setErro(f.diaUtil ? 'Escolha entre o 1º e o 23º dia útil.' : 'Escolha um dia entre 1 e 31.')
-    await db.recorrentes.put({ ...f, descricao: f.descricao.trim(), fim: f.fim || undefined, categoriaId: f.categoriaId || undefined, contaId: f.contaId || undefined })
-    avisar(item ? 'Alterações salvas.' : 'Salvo.')
+    const aprendizado = await salvarItem('recorrentes', { ...f, descricao: f.descricao.trim(), fim: f.fim || undefined, categoriaId: f.categoriaId || undefined, contaId: f.contaId || undefined })
+    avisar(avisoDaEdicao(item ? 'Alterações salvas.' : 'Salvo.', aprendizado))
     fechar()
   }
   return (

@@ -15,9 +15,17 @@ export function mesmoBanco(a?: string, b?: string) {
 
 export interface OpcaoVisao { id: string; nome: string; cor?: string }
 
-export function opcoesDeVisao(contas: Conta[]): OpcaoVisao[] {
+type DadosDaVisao = Pick<Dados, 'contas' | 'lancamentos' | 'parcelados' | 'recorrentes'>
+
+function semBanco(contas: Conta[]): (item: { contaId?: string }) => boolean {
+  const comBanco = new Set(contas.filter(bancoDaConta).map((c) => c.id))
+  return (item) => !item.contaId || !comBanco.has(item.contaId)
+}
+
+export function opcoesDeVisao({ contas, lancamentos, parcelados, recorrentes }: DadosDaVisao): OpcaoVisao[] {
   const bancos = new Map<string, OpcaoVisao>()
-  let temOutras = false
+  const foraDosBancos = semBanco(contas)
+  let temOutras = lancamentos.some(foraDosBancos) || parcelados.some(foraDosBancos) || recorrentes.some(foraDosBancos)
   for (const c of contas) {
     const b = bancoDaConta(c)
     if (!b) { temOutras = true; continue }
@@ -29,6 +37,10 @@ export function opcoesDeVisao(contas: Conta[]): OpcaoVisao[] {
   return lista
 }
 
+export function visaoValida(visao: string, opcoes: OpcaoVisao[]): string {
+  return opcoes.some((o) => o.id === visao) ? visao : TODOS
+}
+
 export function filtrarPorVisao<T extends Dados>(d: T, visao: string): T {
   if (visao === TODOS) return d
   const contas = d.contas.filter((c) => {
@@ -36,7 +48,7 @@ export function filtrarPorVisao<T extends Dados>(d: T, visao: string): T {
     return visao === OUTRAS ? !b : mesmoBanco(b, visao)
   })
   const ids = new Set(contas.map((c) => c.id))
-  const daVisao = (x: { contaId?: string }) => !!x.contaId && ids.has(x.contaId)
+  const daVisao = visao === OUTRAS ? semBanco(d.contas) : (x: { contaId?: string }) => !!x.contaId && ids.has(x.contaId)
   return {
     ...d,
     contas,

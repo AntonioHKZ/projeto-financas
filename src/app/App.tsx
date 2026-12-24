@@ -3,7 +3,7 @@ import { LayoutDashboard, ReceiptText, CreditCard, Repeat, Upload, Settings, Plu
 import { AppCtx, type Edicao, type FiltrosExtrato, type Pagina } from './contexto'
 import { mesDe } from '../lib/format'
 import { useDados } from '../lib/useDados'
-import { filtrarPorVisao, opcoesDeVisao, TODOS } from '../lib/visao'
+import { filtrarPorVisao, opcoesDeVisao, TODOS, visaoValida } from '../lib/visao'
 import { ModalEdicao } from '../components/Formularios'
 import { Dialogos } from '../components/Dialogos'
 import Painel from '../pages/Painel'
@@ -37,12 +37,13 @@ export default function App() {
   const [chaveEdicao, setChaveEdicao] = useState(0)
   const dados = useDados()
   const [visaoSalva, setVisaoSalva] = useState(() => { try { return localStorage.getItem('visao') ?? TODOS } catch { return TODOS } })
-  const opcoesVisao = useMemo(() => opcoesDeVisao(dados.contas), [dados.contas])
-  const visao = visaoSalva === TODOS || opcoesVisao.some((o) => o.id === visaoSalva) ? visaoSalva : TODOS
+  const opcoesVisao = useMemo(() => opcoesDeVisao(dados), [dados.contas, dados.lancamentos, dados.parcelados, dados.recorrentes])
+  const visao = visaoValida(visaoSalva, opcoesVisao)
   const setVisao = useCallback((v: string) => {
     setVisaoSalva(v)
     try { localStorage.setItem('visao', v) } catch {}
   }, [])
+  useEffect(() => { if (dados.carregado && visao !== visaoSalva) setVisao(visao) }, [dados.carregado, visao, visaoSalva, setVisao])
   const dadosVisao = useMemo(() => filtrarPorVisao(dados, visao), [dados, visao])
 
   useEffect(() => {

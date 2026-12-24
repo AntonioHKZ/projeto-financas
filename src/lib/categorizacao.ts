@@ -68,6 +68,7 @@ export const PALAVRAS: Record<string, string[]> = {
 export const ASSINATURAS_CONHECIDAS = PALAVRAS['Assinaturas']
 
 export function contemPalavra(texto: string, palavra: string): boolean {
+  if (!texto.includes(palavra)) return false
   const esc = palavra.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(texto)
 }

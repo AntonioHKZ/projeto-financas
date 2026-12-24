@@ -128,6 +128,75 @@ describe('CSV genérico', () => {
   })
 })
 
+describe('ponto de milhar', () => {
+  it('ponto seguido de 3 números separa milhar', () => {
+    const casos: [string, number][] = [
+      ['1.234', 1234], ['1.234.567', 1234567], ['-1.234', -1234], ['R$ 12.500', 12500], ['(1.500)', -1500], ['1.234 D', -1234],
+      ['99.90', 99.9], ['0.500', 0.5], ['1234.56', 1234.56], ['1,234.56', 1234.56], ['1.234,56', 1234.56], ['1234.567', 1234.567], ['1,234', 1234],
+    ]
+    for (const [texto, esperado] of casos) expect([texto, valorNum(texto)]).toEqual([texto, esperado])
+  })
+  it('no OFX o ponto é sempre decimal', () => {
+    expect(pronto(lerArquivo(OFX_ITAU.replace('-99.90', '-150.000'))).transacoes[0].valor).toBe(15000)
+    expect(pronto(lerArquivo(OFX_ITAU.replace('-99.90', '-1234.567'))).transacoes[0].valor).toBe(123457)
+  })
+  it('no CSV vale para valor único e para crédito e débito', () => {
+    const valores = (texto: string) => {
+      const l = lerArquivo(texto)
+      if (l.tipo !== 'mapear') throw new Error()
+      return parseComMapeamento(l.linhas, l.sugestao).transacoes.map((t) => t.valor)
+    }
+    expect(valores('Data;Descrição;Valor\n01/10/2026;Aluguel;-1.234\n02/10/2026;Carro;-1.234.567\n03/10/2026;Pão;-9,90\n')).toEqual([123400, 123456700, 990])
+    expect(valores('Data;Descrição;Crédito;Débito\n01/10/2026;Salário;5.000;\n02/10/2026;Aluguel;;1.800\n')).toEqual([500000, 180000])
+  })
+  it('se algum valor só serve com ponto decimal, o ponto é decimal no arquivo todo', () => {
+    const valores = (lista: string[]) => {
+      const l = lerArquivo(`Data;Descrição;Valor\n${lista.map((v) => `01/10/2026;Loja;${v}`).join('\n')}\n`)
+      if (l.tipo !== 'mapear') throw new Error()
+      return parseComMapeamento(l.linhas, { ...l.sugestao, fonte: 'conta' }).transacoes.map((t) => t.valor)
+    }
+    expect(valores(['-10.500', '-99.90'])).toEqual([1050, 9990])
+    expect(valores(['-10.500', '-0.500'])).toEqual([1050, 50])
+    expect(valores(['-10.500', '-1,234.56'])).toEqual([1050, 123456])
+    expect(valores(['-1.234', '-99,90'])).toEqual([123400, 9990])
+    expect(valores(['-1.234', '-1.234,56', '-1.234.567'])).toEqual([123400, 123456, 123456700])
+    expect(valores(['-1.234.567', '-99.90'])).toEqual([123456700, 9990])
+  })
+  it('CSV do Nubank com valores acima de mil', () => {
+    const r = pronto(lerArquivo('date,title,amount\n2026-10-02,Loja A,1234.56\n2026-10-03,Loja B,1200.00\n2026-10-04,Loja C,1500\n'))
+    expect(r.transacoes.map((t) => t.valor)).toEqual([123456, 120000, 150000])
+  })
+})
+
+describe('Histórico e Descrição no mesmo arquivo', () => {
+  const mapear = (texto: string) => {
+    const l = lerArquivo(texto, 'extrato.csv')
+    if (l.tipo !== 'mapear') throw new Error()
+    return { sugestao: l.sugestao, transacoes: parseComMapeamento(l.linhas, l.sugestao, l.nomeArquivo).transacoes }
+  }
+  it('a Descrição dá o nome e o Histórico continua reconhecendo o que ignorar', () => {
+    const { sugestao, transacoes } = mapear(CSV_CONTA_GENERICO.replace('Compra no débito;MERCADO BOM', 'Pagamento de fatura;Cartão final 1234'))
+    expect(sugestao).toMatchObject({ colDesc: 2, colHistorico: 1 })
+    expect(transacoes.map((t) => t.descricao)).toEqual(['Fulano', 'Cartão final 1234', 'Empresa'])
+    expect(transacoes.map((t) => t.ignorarPadrao)).toEqual([undefined, 'pagamento da fatura', undefined])
+  })
+  it('nome de loja parecido com investimento não é ignorado, mas a fatura é reconhecida pelos dois textos', () => {
+    const motivos = (...linhas: string[]) => mapear(`Data;Histórico;Descrição;Valor\n${linhas.map((l) => `01/10/2026;${l};-10,00`).join('\n')}\n`).transacoes.map((t) => t.ignorarPadrao)
+    expect(motivos('Compra no débito;Investcar Oficina', 'Pix enviado;Resgate Animal Pet')).toEqual([undefined, undefined])
+    expect(motivos('Débito;Aplicação CDB', 'Débito;Caixinha Viagem')).toEqual(Array(2).fill('movimentação para investimento/caixinha'))
+    expect(motivos('Aplicação;Liquidez Diária', ';Aplicação CDB')).toEqual(Array(2).fill('movimentação para investimento/caixinha'))
+    expect(motivos('Débito;Pagamento de fatura', 'Pagamento de fatura;Cartão')).toEqual(Array(2).fill('pagamento da fatura'))
+  })
+  it('Descrição vazia usa o Histórico da linha', () => {
+    expect(mapear(CSV_CONTA_GENERICO.replace('MERCADO BOM', ' ')).transacoes.map((t) => t.descricao)).toEqual(['Fulano', 'Compra no débito', 'Empresa'])
+  })
+  it('vale também com as colunas na ordem contrária e não muda quem só tem uma delas', () => {
+    expect(mapear('Data;Descrição;Histórico;Valor\n01/10/2026;Loja X;Compra;-5,00\n').sugestao).toMatchObject({ colDesc: 1, colHistorico: 2 })
+    expect(mapear('Data;Histórico;Valor\n01/10/2026;Loja X;-5,00\n').sugestao).toMatchObject({ colDesc: 1, colHistorico: -1 })
+    expect(mapear('Data;Estabelecimento;Descrição;Valor\n01/10/2026;Loja X;Compra;-5,00\n').sugestao).toMatchObject({ colDesc: 1, colHistorico: -1 })
+  })
+})
+
 describe('utilidades', () => {
   it('valorNum', () => {
     expect(valorNum('1.234,56')).toBe(1234.56)
@@ -166,5 +235,13 @@ describe('dinheiro em centavos', () => {
     expect(paraCentavos(1234.565)).toBe(123457)
     expect(moeda(123456).replace(/\s/g, ' ')).toBe('R$ 1.234,56')
     expect(formatarCentavos(5)).toBe('0,05')
+  })
+})
+
+describe('ponto no valor', () => {
+  it('vírgula decimal no arquivo mantém o ponto como milhar', () => {
+    const l = lerArquivo('Data;Descrição;Valor\n01/10/2026;Notebook;-1.234\n02/10/2026;Aluguel;-1.500,00\n03/10/2026;Luz;-99.90\n', 'extrato.csv')
+    if (l.tipo !== 'mapear') throw new Error('esperava mapeamento')
+    expect(parseComMapeamento(l.linhas, l.sugestao).transacoes.map((t) => t.valor)).toEqual([123400, 150000, 9990])
   })
 })

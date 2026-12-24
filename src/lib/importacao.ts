@@ -1,10 +1,10 @@
 import { CATEGORIAS_PADRAO, db } from './db'
-import { addMes, dataNoMes, normalizar, uid } from './format'
+import { addMes, dataNoMes, diffMes, moeda, normalizar, uid } from './format'
 import { recorrenteAtivo } from './mes'
 import { ASSINATURAS_CONHECIDAS, categoriaPorPalavra, contemPalavra, traduzirCategoriaDoBanco } from './categorizacao'
 import { chaveDaLoja, textoSemNumeros } from './descricao'
 import { bancoDaConta, mesmoBanco } from './visao'
-import type { TransacaoBruta, FonteImport } from './importadores'
+import type { FonteImport, OutraLeitura, TransacaoBruta } from './importadores'
 import type { Categoria, Conta, Dados, Lancamento, Parcelado, Recorrente, Regra } from './types'
 
 export type Acao = 'avulso' | 'parcelado' | 'assinatura'
@@ -29,7 +29,7 @@ export function categoriasNovasDisponiveis(existentes: Categoria[]): Categoria[]
   return CATEGORIAS_PADRAO.filter((c) => !tem.has(normalizar(c.nome))).map((c) => ({ ...c, id: PREFIXO_NOVA + c.nome }))
 }
 
-function regraCombina(regra: Regra, descricao: string): boolean {
+export function regraCombina(regra: Regra, descricao: string): boolean {
   const contem = normalizar(regra.contem)
   return normalizar(descricao).includes(contem) || textoSemNumeros(descricao).includes(contem)
 }
@@ -61,19 +61,21 @@ export function aplicarCategoria(linhas: LinhaRevisao[], id: string, categoriaId
   return { linhas: novas, iguais }
 }
 
-export function aprenderRegras(linhas: LinhaRevisao[], regras: Regra[], idReal: (id?: string) => string | undefined): Regra[] {
+type Correcao = Pick<LinhaRevisao, 'categoriaId' | 'categoriaSugerida' | 'escolha'> & { t: Pick<TransacaoBruta, 'descBase'> }
+
+export function aprenderRegras(linhas: Correcao[], regras: Regra[], idReal: (id?: string) => string | undefined): Regra[] {
   const escolhidas = new Map<string, string>()
   const aprendidas = new Map<string, Regra>()
   for (const l of linhas) {
     if (!l.categoriaId || l.categoriaId === l.categoriaSugerida || l.escolha === 'excecao') continue
     const contem = chaveDaLoja(l.t.descBase)
     const categoriaId = escolhidas.get(contem) ?? idReal(l.categoriaId)
-    if (textoSemNumeros(contem).length < 3 || !categoriaId) continue
+    if (!categoriaId) continue
     const antigas = regras.filter((r) => regraCombina(r, l.t.descBase) && regraDaLoja(r, contem))
     for (const r of antigas) if (r.categoriaId !== categoriaId) aprendidas.set(r.id, { ...r, categoriaId })
     if (escolhidas.has(contem)) continue
     escolhidas.set(contem, categoriaId)
-    if (antigas.some((r) => normalizar(r.contem) === contem)) continue
+    if (textoSemNumeros(contem).length < 3 || antigas.some((r) => normalizar(r.contem) === contem)) continue
     const id = uid()
     aprendidas.set(id, { id, contem, categoriaId })
   }
@@ -86,23 +88,30 @@ export function contarPorMes(meses: string[]): { mes: string; itens: number }[] 
   return [...contagem].map(([mes, itens]) => ({ mes, itens })).sort((a, b) => a.mes.localeCompare(b.mes))
 }
 
-function categoriasAnteriores({ lancamentos, categorias }: Pick<Dados, 'lancamentos' | 'categorias'>): Map<string, string> {
+interface UltimaVez { data: string; categoriaId: string; porDescricao: Map<string, string> }
+
+function categoriasAnteriores({ lancamentos, categorias }: Pick<Dados, 'lancamentos' | 'categorias'>): Map<string, UltimaVez> {
   const existentes = new Set(categorias.map((c) => c.id))
-  const anteriores = new Map<string, string>()
-  for (const textoDe of [normalizar, chaveDaLoja]) {
-    for (const l of lancamentos) {
-      const texto = textoDe(l.descricao)
-      if (l.categoriaId && existentes.has(l.categoriaId) && !anteriores.has(texto)) anteriores.set(texto, l.categoriaId)
-    }
+  const porLoja = new Map<string, UltimaVez>()
+  for (const { descricao, categoriaId, data: vencimento, dataOriginal } of lancamentos) {
+    if (!categoriaId || !existentes.has(categoriaId)) continue
+    const data = dataOriginal ?? vencimento
+    const loja = chaveDaLoja(descricao)
+    const ultima = porLoja.get(loja)
+    if (ultima && ultima.data > data) continue
+    const atual = ultima?.data === data ? ultima : { data, categoriaId, porDescricao: new Map<string, string>() }
+    const texto = normalizar(descricao)
+    if (!atual.porDescricao.has(texto)) atual.porDescricao.set(texto, categoriaId)
+    porLoja.set(loja, atual)
   }
-  return anteriores
+  return porLoja
 }
 
 export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' | 'regras' | 'lancamentos'>, categoriaBanco?: string, anteriores = categoriasAnteriores(dados)): string | undefined {
   const regra = regraVencedora(dados.regras, desc)
   if (regra && dados.categorias.some((c) => c.id === regra.categoriaId)) return regra.categoriaId
-  const anterior = anteriores.get(normalizar(desc)) ?? anteriores.get(chaveDaLoja(desc))
-  if (anterior) return anterior
+  const anterior = anteriores.get(chaveDaLoja(desc))
+  if (anterior) return anterior.porDescricao.get(normalizar(desc)) ?? anterior.categoriaId
   const nome = categoriaPorPalavra(desc) ?? traduzirCategoriaDoBanco(categoriaBanco)
   if (!nome) return undefined
   const c = dados.categorias.find((c) => normalizar(c.nome) === normalizar(nome))
@@ -111,44 +120,140 @@ export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' |
 
 const parecido = (a: number, b: number) => Math.abs(a - b) <= Math.max(a, b) * 0.1
 
+function casar<T>(itens: T[], opcoesDe: (item: T) => string[]): Map<string, T> {
+  const donos = new Map<string, T>()
+  const encontrar = (item: T, tentadas: Set<string>): boolean => {
+    for (const opcao of opcoesDe(item)) {
+      if (tentadas.has(opcao)) continue
+      tentadas.add(opcao)
+      const dono = donos.get(opcao)
+      if (dono !== undefined && !encontrar(dono, tentadas)) continue
+      donos.set(opcao, item)
+      return true
+    }
+    return false
+  }
+  for (const item of itens) encontrar(item, new Set())
+  return donos
+}
+
+interface Importado { lancamento: Lancamento; leitura?: OutraLeitura }
+
+function jaImportados(trans: TransacaoBruta[], lancamentos: Lancamento[]): Map<TransacaoBruta, Importado> {
+  const salvos = new Map(lancamentos.filter((l) => l.importHash).map((l) => [l.importHash!, l]))
+  const exatos = trans.filter((t) => salvos.has(t.hash))
+  const outros = trans.filter((t) => !salvos.has(t.hash))
+  const marcasSalvas = new Map([...exatos, ...outros].map((t) => [t, [t, ...(t.outrasLeituras ?? [])].map((o) => o.hash).filter((h) => salvos.has(h))]))
+  const donos = casar([...marcasSalvas.keys()], (t) => marcasSalvas.get(t)!)
+  const achados = new Map<TransacaoBruta, Importado>(exatos.map((t) => [t, { lancamento: salvos.get(t.hash)! }]))
+  for (const [hash, t] of donos) achados.set(t, { lancamento: salvos.get(hash)!, leitura: t.outrasLeituras?.find((o) => o.hash === hash) })
+  return achados
+}
+
+const chaveDaCompra = (descBase: string, valor: number, parcelas: number, primeiroMes: string) => `${normalizar(descBase)}|${valor}|${parcelas}|${primeiroMes}`
+
+const MESES_ATE_A_PRIMEIRA_FATURA = 2
+
+function diferencaDaCompra(chave: string, t: TransacaoBruta, o: OutraLeitura): number | undefined {
+  const partes = chave.split('|')
+  const [valor, parcelas, primeiroMes] = partes.splice(-3)
+  if (!o.parcela || partes.join('|') !== normalizar(o.descBase) || Number(parcelas) !== o.parcela.total || Math.abs(Number(valor) - o.valor) > o.parcela.total) return undefined
+  const mesDaPrimeira = (mes: string) => addMes(mes, 1 - o.parcela!.n)
+  const data = t.data.slice(0, 7)
+  const distancia = Math.abs(diffMes(mesDaPrimeira(t.mesCobranca ?? data), primeiroMes))
+  const cabeNaData = [data, mesDaPrimeira(data)].some((mes) => {
+    const meses = diffMes(mes, primeiroMes)
+    return meses >= 0 && meses <= MESES_ATE_A_PRIMEIRA_FATURA
+  })
+  return distancia === 0 || cabeNaData ? distancia + Math.abs(Number(valor) - o.valor) / (Number(valor) + o.valor) : undefined
+}
+
+function barrarComprasSalvas(linhas: LinhaRevisao[], parcelados: Parcelado[]): LinhaRevisao[] {
+  const achadas = linhas.filter((l) => l.incluir && l.t.tipo === 'despesa').flatMap((linha) => {
+    const compras = parcelados.flatMap((compra) => (linha.t.outrasLeituras ?? []).flatMap((leitura) => {
+      const diferenca = compra.importKey ? diferencaDaCompra(compra.importKey, linha.t, leitura) : undefined
+      return diferenca === undefined ? [] : [{ compra, leitura, diferenca }]
+    })).sort((a, b) => a.diferenca - b.diferenca)
+    return compras.length ? [{ linha, compras }] : []
+  }).sort((a, b) => a.compras[0].diferenca - b.compras[0].diferenca)
+  const avisos = new Map<LinhaRevisao, string>()
+  for (const [id, { linha, compras }] of casar(achadas, (a) => a.compras.map((c) => c.compra.id))) {
+    const { compra, leitura } = compras.find((c) => c.compra.id === id)!
+    avisos.set(linha, avisoDeRepetido('Compra parcelada já cadastrada', linha.t, compra.valorParcela, leitura))
+  }
+  return linhas.map((l) => (avisos.has(l) ? { ...l, incluir: false, aviso: avisos.get(l) } : l))
+}
+
+interface Ocorrencia { mes: string; valor: number; importHash?: string }
+
+function agruparPorNome<T>(itens: T[], ler: (item: T) => Ocorrencia & { nome: string }): Map<string, Ocorrencia[]> {
+  const grupos = new Map<string, Ocorrencia[]>()
+  for (const item of itens) {
+    const { nome, ...ocorrencia } = ler(item)
+    const chave = normalizar(nome)
+    const grupo = grupos.get(chave)
+    if (grupo) grupo.push(ocorrencia)
+    else grupos.set(chave, [ocorrencia])
+  }
+  return grupos
+}
+
+function avisoDeRepetido(aviso: string, t: TransacaoBruta, valorSalvo: number, leitura?: OutraLeitura): string {
+  const lidoErrado = !!leitura && leitura.valor !== t.valor && leitura.valor === valorSalvo
+  return lidoErrado ? `${aviso}, mas com o valor errado (${moeda(valorSalvo)}). Corrija para ${moeda(t.valor)}` : aviso
+}
+
 export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] {
-  const hashes = new Set(dados.lancamentos.map((l) => l.importHash).filter(Boolean))
+  const importados = jaImportados(trans, dados.lancamentos)
   const anteriores = categoriasAnteriores(dados)
-  return trans.map((t) => {
+  const noArquivo = agruparPorNome(trans, (t) => ({ nome: t.descBase, mes: t.data.slice(0, 7), valor: t.valor }))
+  const jaSalvos = agruparPorNome(dados.lancamentos, (l) => ({ nome: l.descricao, mes: (l.dataOriginal ?? l.data).slice(0, 7), valor: l.valor, importHash: l.importHash }))
+  const sugestoes = new Map<string, string | undefined>()
+  const comprasUsadas = new Set<string>()
+  const linhas = trans.map((t): LinhaRevisao => {
     const n = normalizar(t.descBase)
-    const categoriaId = sugerirCategoria(t.descBase, dados, t.categoriaBanco, anteriores)
+    const textos = JSON.stringify([t.descBase, t.categoriaBanco])
+    if (!sugestoes.has(textos)) sugestoes.set(textos, sugerirCategoria(t.descBase, dados, t.categoriaBanco, anteriores))
+    const categoriaId = sugestoes.get(textos)
     let incluir = !t.ignorarPadrao
     let aviso = t.ignorarPadrao ? `Ignorado por padrão: ${t.ignorarPadrao}` : undefined
     let acao: Acao = t.parcela ? 'parcelado' : 'avulso'
 
-    if (hashes.has(t.hash)) { incluir = false; aviso = 'Já importado antes' }
+    const importado = importados.get(t)
+    if (importado) { incluir = false; aviso = avisoDeRepetido('Já importado antes', t, importado.lancamento.valor, importado.leitura) }
 
     const mes = t.data.slice(0, 7)
+    const ativo = (r: Recorrente) => recorrenteAtivo(r, mes) || recorrenteAtivo(r, addMes(mes, 1))
     const chave = n.split(/[^a-z0-9]+/).find((w) => w.length >= 4) ?? n
     const recJa = dados.recorrentes.find((r) => {
       const rn = normalizar(r.descricao)
       return r.tipo !== 'receita' && (rn.includes(chave) || (rn.length >= 4 && n.includes(rn))) &&
-        parecido(r.valor, t.valor) && (recorrenteAtivo(r, mes) || recorrenteAtivo(r, addMes(mes, 1)))
-    })
-    if (incluir && t.tipo === 'despesa' && !t.parcela && recJa) { incluir = false; aviso = `Já cadastrada como recorrente (“${recJa.descricao}”)` }
+        parecido(r.valor, t.valor) && ativo(r)
+    }) ?? dados.recorrentes.find((r) => r.tipo !== 'receita' && ativo(r) &&
+      t.outrasLeituras?.some((o) => o.valor === r.valor && normalizar(o.descBase) === normalizar(r.descricao)))
+    if (incluir && t.tipo === 'despesa' && !t.parcela && recJa) { incluir = false; aviso = avisoDeRepetido(`Já cadastrada como recorrente (“${recJa.descricao}”)`, t, recJa.valor, t.outrasLeituras?.find((o) => o.valor === recJa.valor)) }
 
     let sugestaoAssinatura = false
     if (t.tipo === 'despesa' && !t.parcela && !recJa) {
       const conhecida = ASSINATURAS_CONHECIDAS.some((p) => contemPalavra(n, p))
-      const repeteNoArquivo = trans.some((o) => o !== t && normalizar(o.descBase) === n && o.data.slice(0, 7) !== mes && parecido(o.valor, t.valor))
-      const repeteAntes = dados.lancamentos.some((l) => l.importHash !== t.hash && normalizar(l.descricao) === n &&
-        !(l.dataOriginal ?? l.data).startsWith(mes) && parecido(l.valor, t.valor))
-      sugestaoAssinatura = conhecida || repeteNoArquivo || repeteAntes
+      const repeteNoArquivo = noArquivo.get(n)!.some((o) => o.mes !== mes && parecido(o.valor, t.valor))
+      const repeteAntes = jaSalvos.get(n)?.some((l) => l.importHash !== t.hash && l.mes !== mes && parecido(l.valor, t.valor))
+      sugestaoAssinatura = conhecida || repeteNoArquivo || !!repeteAntes
       if (sugestaoAssinatura && incluir) acao = 'assinatura'
     }
 
     if (t.parcela && incluir) {
-      const existe = dados.parcelados.some((p) => normalizar(p.descricao) === n && parecido(p.valorParcela, t.valor) && p.parcelas === t.parcela!.total)
-      if (existe) { incluir = false; aviso = 'Compra parcelada já cadastrada' }
+      const iguais = dados.parcelados.filter((p) => normalizar(p.descricao) === n && parecido(p.valorParcela, t.valor) && p.parcelas === t.parcela!.total)
+      if (iguais.length) {
+        comprasUsadas.add((iguais.find((p) => !comprasUsadas.has(p.id)) ?? iguais[0]).id)
+        incluir = false
+        aviso = 'Compra parcelada já cadastrada'
+      }
     }
 
     return { id: uid(), t, incluir, acao, categoriaId, categoriaSugerida: categoriaId, aviso, sugestaoAssinatura }
   })
+  return barrarComprasSalvas(linhas, dados.parcelados.filter((p) => !comprasUsadas.has(p.id)))
 }
 
 const COR_BANCO: Record<string, string> = {
@@ -206,7 +311,7 @@ export async function salvarImportacao(linhas: LinhaRevisao[], opts: { fonte: Fo
     const anotarSemCategoria = () => { if (!cat(l.categoriaId)) mesesSemCategoria.push(mesCobranca(t)) }
     if (l.acao === 'parcelado' && t.parcela) {
       const primeiroMes = addMes(mesCobranca(t), -(t.parcela.n - 1))
-      const importKey = `${normalizar(t.descBase)}|${t.valor}|${t.parcela.total}|${primeiroMes}`
+      const importKey = chaveDaCompra(t.descBase, t.valor, t.parcela.total, primeiroMes)
       if (chavesParc.has(importKey)) continue
       chavesParc.add(importKey)
       anotarSemCategoria()

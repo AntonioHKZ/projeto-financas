@@ -127,6 +127,17 @@ describe('regras com a descrição limpa', () => {
     expect(sugestao('DROGARIA SOL', { categorias: [cat('s', 'Saúde')], lancamentos: [lanc('3', 'DROGARIA SOL', 'excluida')] })).toBe('s')
   })
 
+  it('com categorias diferentes na mesma loja, vale o lançamento de data mais recente', () => {
+    const lanc = (id: string, descricao: string, categoriaId: string, data: string, dataOriginal?: string) => ({ id, tipo: 'despesa' as const, descricao, valor: 1, data, dataOriginal, categoriaId })
+    const antigo = lanc('1', 'BARBEARIA DO ZE', 'a', '2026-08-01')
+    const recente = lanc('2', 'MP *BARBEARIA DO ZE', 'b', '2026-11-01')
+    for (const lancamentos of [[antigo, recente], [recente, antigo]]) {
+      for (const d of ['BARBEARIA DO ZE', 'MP *BARBEARIA DO ZE', 'PAG*BARBEARIA DO ZE']) expect([d, sugestao(d, { lancamentos })]).toEqual([d, 'b'])
+    }
+    expect(sugestao('BARBEARIA DO ZE', { lancamentos: [antigo, { ...recente, categoriaId: 'excluida' }] })).toBe('a')
+    expect(sugestao('BARBEARIA DO ZE', { lancamentos: [lanc('1', 'BARBEARIA DO ZE', 'a', '2026-12-10', '2026-11-02'), lanc('2', 'BARBEARIA DO ZE', 'b', '2026-11-20')] })).toBe('b')
+  })
+
   it('usa a categoria de um lançamento antigo da mesma loja, preferindo a descrição idêntica', () => {
     const lanc = (id: string, descricao: string, categoriaId: string) => ({ id, tipo: 'despesa' as const, descricao, valor: 1, data: '2026-11-01', categoriaId })
     const lancamentos = [lanc('1', 'MP *BARBEARIA DO ZE', 'a'), lanc('2', 'PAG*BARBEARIA DO ZE', 'b')]

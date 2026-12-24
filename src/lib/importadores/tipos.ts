@@ -1,5 +1,12 @@
 export type FonteImport = 'cartao' | 'conta'
 
+export interface OutraLeitura {
+  hash: string
+  descBase: string
+  valor: number
+  parcela?: { n: number; total: number }
+}
+
 export interface TransacaoBruta {
   fonte: FonteImport
   data: string
@@ -11,6 +18,8 @@ export interface TransacaoBruta {
   parcela?: { n: number; total: number }
   ignorarPadrao?: string
   categoriaBanco?: string
+  outrasLeituras?: OutraLeitura[]
+  mesCobranca?: string
 }
 
 export interface ResultadoParse {
@@ -25,6 +34,7 @@ export interface Mapeamento {
   linhaCabecalho: number
   colData: number
   colDesc: number
+  colHistorico: number
   colValor: number
   colCredito: number
   colDebito: number

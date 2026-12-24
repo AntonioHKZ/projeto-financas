@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ehDiaUtil, enesimoDiaUtil, pascoa } from './diasUteis'
-import { dataDoRecorrente, recorrenteAtivo, recorrenteEncerrado } from './mes'
-import { filtrarPorVisao, opcoesDeVisao, OUTRAS, TODOS } from './visao'
+import { dataDoRecorrente, gerarMes, recorrenteAtivo, recorrenteEncerrado } from './mes'
+import { filtrarPorVisao, opcoesDeVisao, OUTRAS, TODOS, visaoValida } from './visao'
 import type { Dados, Recorrente } from './types'
 
 describe('dias úteis', () => {
@@ -60,7 +60,7 @@ describe('visão por banco', () => {
     recorrentes: [],
   }
   it('lista os bancos das contas + "Outras contas"', () => {
-    expect(opcoesDeVisao(dados.contas).map((o) => o.nome)).toEqual(['Inter', 'Nubank', 'Outras contas'])
+    expect(opcoesDeVisao(dados).map((o) => o.nome)).toEqual(['Inter', 'Nubank', 'Outras contas'])
   })
   it('filtra contas e itens do banco escolhido', () => {
     const inter = filtrarPorVisao(dados, 'Inter')
@@ -70,5 +70,38 @@ describe('visão por banco', () => {
     expect(filtrarPorVisao(dados, 'nubank').lancamentos.map((l) => l.id)).toEqual(['a'])
     expect(filtrarPorVisao(dados, OUTRAS).lancamentos.map((l) => l.id)).toEqual(['c'])
     expect(filtrarPorVisao(dados, TODOS).lancamentos).toHaveLength(3)
+  })
+
+  const comBanco = { ...dados, contas: dados.contas.filter((c) => c.id !== 'din'), lancamentos: dados.lancamentos.filter((l) => l.contaId !== 'din') }
+  const recorrente: Recorrente = { id: 'r', tipo: 'fixa', descricao: 'Luz', valor: 500, frequencia: 'mensal', dia: 5, inicio: '2026-01', pagos: {} }
+  const semConta: Dados = {
+    ...comBanco,
+    lancamentos: [...comBanco.lancamentos, { id: 'd', tipo: 'despesa', descricao: 'sem conta', valor: 400, data: '2026-11-01' }],
+    parcelados: [...comBanco.parcelados, { ...dados.parcelados[0], id: 'q', contaId: 'excluida' }],
+    recorrentes: [recorrente, { ...recorrente, id: 's', contaId: 'nu' }],
+  }
+  it('itens sem conta ou de conta excluída ficam em "Outras contas"', () => {
+    const outras = filtrarPorVisao(semConta, OUTRAS)
+    expect([outras.lancamentos, outras.parcelados, outras.recorrentes].map((itens) => itens.map((i) => i.id))).toEqual([['d'], ['q'], ['r']])
+    expect(outras.contas).toEqual([])
+  })
+  it('"Outras contas" aparece se houver um item assim de qualquer tipo, mesmo que todas as contas tenham banco', () => {
+    const nomes = (d: Dados) => opcoesDeVisao(d).map((o) => o.nome)
+    expect(nomes(comBanco)).toEqual(['Inter', 'Nubank'])
+    for (const tipo of ['lancamentos', 'parcelados', 'recorrentes'] as const)
+      expect(nomes({ ...comBanco, [tipo]: semConta[tipo] }), tipo).toEqual(['Inter', 'Nubank', 'Outras contas'])
+  })
+  it('a soma das visões é igual a "Todos os bancos"', () => {
+    for (const d of [dados, comBanco, semConta]) {
+      const visoes = opcoesDeVisao(d).map((o) => gerarMes('2026-11', filtrarPorVisao(d, o.id)))
+      const total = (itens: { valor: number }[]) => itens.reduce((s, i) => s + i.valor, 0)
+      expect(total(visoes.flat())).toBe(total(gerarMes('2026-11', d)))
+      expect(visoes.flat()).toHaveLength(gerarMes('2026-11', d).length)
+    }
+  })
+  it('a visão salva volta para todos quando a opção deixa de existir', () => {
+    expect(visaoValida(OUTRAS, opcoesDeVisao(semConta))).toBe(OUTRAS)
+    expect(visaoValida(OUTRAS, opcoesDeVisao(comBanco))).toBe(TODOS)
+    expect(visaoValida(TODOS, opcoesDeVisao(comBanco))).toBe(TODOS)
   })
 })
