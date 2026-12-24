@@ -1,21 +1,24 @@
 import { useMemo, useRef, useState } from 'react'
-import { FileUp, ShieldCheck, Info, CheckCircle2, Landmark, ArrowRight, Tags } from 'lucide-react'
+import { FileUp, ShieldCheck, Info, CheckCircle2, Columns3, Landmark, ArrowRight, Tags } from 'lucide-react'
 import { SEM_CATEGORIA, useApp } from '../app/contexto'
 import { Cabecalho } from '../components/Cabecalho'
-import { avisar } from '../components/Dialogos'
+import { avisar, confirmar } from '../components/Dialogos'
 import { Campo, SelectCategoria, SelectConta } from '../components/ui'
-import { decodificar, lerArquivo, parseComMapeamento, type Mapeamento, type ResultadoParse } from '../lib/importadores'
+import { decodificar, gravarColunasLembradas, lembrarColunas, lerArquivo, lerColunasLembradas, parseComMapeamento, type ArquivoCSV, type ColunasLembradas, type Mapeamento, type ResultadoParse } from '../lib/importadores'
 import { analisar, aplicarCategoria, categoriasNovasDisponiveis, contaDestino, ehNova, PREFIXO_NOVA, salvarImportacao, type Acao, type LinhaRevisao, type ResumoImport } from '../lib/importacao'
 import { dataBR, moeda, nomeMes } from '../lib/format'
 import { TODOS } from '../lib/visao'
 import type { Conta, Dados, Mes } from '../lib/types'
 
-interface EstadoMapear { linhas: string[][]; map: Mapeamento; banco: string; nomeArquivo?: string }
+interface EstadoMapear extends ArquivoCSV { map: Mapeamento; banco: string; lembrada?: ColunasLembradas; ajustando?: boolean }
+interface Revisao { linhas: LinhaRevisao[]; contaId: string; mesFatura: string }
 
 export default function Importar({ dados }: { dados: Dados }) {
   const { ir, setMes, setVisao } = useApp()
   const [arquivo, setArquivo] = useState<string>()
   const [mapear, setMapear] = useState<EstadoMapear>()
+  const [reconhecido, setReconhecido] = useState<EstadoMapear>()
+  const [inicial, setInicial] = useState<Revisao>()
   const [res, setRes] = useState<ResultadoParse>()
   const [linhas, setLinhas] = useState<LinhaRevisao[]>([])
   const [contaId, setContaId] = useState('')
@@ -27,15 +30,18 @@ export default function Importar({ dados }: { dados: Dados }) {
   const [filtro, setFiltro] = useState<'todos' | 'incluidos' | 'ignorados'>('todos')
   const input = useRef<HTMLInputElement>(null)
 
-  const revisar = async (r: ResultadoParse) => {
+  const revisar = (r: ResultadoParse, colunas?: EstadoMapear) => {
     if (!r.transacoes.length) throw new Error('Nenhuma transação encontrada com essas configurações.')
     setRes(r)
     setMapear(undefined)
-    setMesFatura(r.mesFatura ?? '')
+    setReconhecido(colunas)
     const destino = contaDestino(r.fonte, dados.contas, r.banco)
     setContaNova('nova' in destino ? destino.nova : undefined)
-    setContaId('nova' in destino ? destino.nova.id : destino.contaId)
-    setLinhas(analisar(r.transacoes, dados))
+    const revisao = { linhas: analisar(r.transacoes, dados), contaId: 'nova' in destino ? destino.nova.id : destino.contaId, mesFatura: r.mesFatura ?? '' }
+    setInicial(revisao)
+    setLinhas(revisao.linhas)
+    setContaId(revisao.contaId)
+    setMesFatura(revisao.mesFatura)
   }
 
   const abrir = async (f?: File) => {
@@ -43,22 +49,37 @@ export default function Importar({ dados }: { dados: Dados }) {
     setErro(''); setFeito(undefined); setRes(undefined); setMapear(undefined)
     try {
       setArquivo(f.name)
-      const leitura = lerArquivo(decodificar(await f.arrayBuffer()), f.name)
-      if (leitura.tipo === 'pronto') await revisar(leitura.resultado)
-      else setMapear({ linhas: leitura.linhas, map: leitura.sugestao, banco: leitura.banco ?? '', nomeArquivo: leitura.nomeArquivo })
+      const leitura = lerArquivo(decodificar(await f.arrayBuffer()), f.name, lerColunasLembradas())
+      if (leitura.tipo === 'pronto') revisar(leitura.resultado)
+      else {
+        const { linhas, separador, nomeArquivo, sugestao, banco = '', lembrada } = leitura
+        const colunas = { linhas, separador, nomeArquivo, map: sugestao, banco, lembrada }
+        if (leitura.reconhecido) revisar(leitura.reconhecido, colunas)
+        else setMapear(colunas)
+      }
     } catch (e: any) {
       setErro(e.message ?? 'Não consegui ler o arquivo.')
     }
     if (input.current) input.current.value = ''
   }
 
-  const confirmarMapeamento = async () => {
+  const confirmarMapeamento = () => {
     if (!mapear) return
+    const banco = mapear.banco.trim() || undefined
     try {
-      await revisar(parseComMapeamento(mapear.linhas, mapear.map, mapear.nomeArquivo, mapear.banco.trim() || undefined))
+      revisar(parseComMapeamento(mapear.linhas, mapear.map, mapear.nomeArquivo, banco))
+      gravarColunasLembradas(lembrarColunas(lerColunasLembradas(), mapear, mapear.map, banco, mapear.ajustando ? mapear.lembrada : undefined))
+      setErro('')
     } catch (e: any) {
       setErro(e.message)
     }
+  }
+
+  const ajustarColunas = async () => {
+    const mudou = linhas !== inicial?.linhas || contaId !== inicial.contaId || mesFatura !== inicial.mesFatura
+    if (mudou && !(await confirmar({ titulo: 'Ajustar as colunas?', mensagem: 'O arquivo será lido de novo e o que você já mudou nesta revisão será desfeito.', acao: 'Ajustar' }))) return
+    setRes(undefined)
+    setMapear(reconhecido && { ...reconhecido, ajustando: true })
   }
 
   const mudar = (id: string, m: Partial<LinhaRevisao>) => setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, ...m } : l)))
@@ -135,7 +156,10 @@ export default function Importar({ dados }: { dados: Dados }) {
             onDragLeave={() => setArrastando(false)}
             onDrop={(e) => { e.preventDefault(); setArrastando(false); abrir(e.dataTransfer.files[0]) }}
             onClick={() => input.current?.click()}
-            className={`card flex min-h-64 cursor-pointer flex-col items-center justify-center gap-3 border-2 border-dashed text-center lg:col-span-2 ${arrastando ? 'border-[var(--accent)] bg-[var(--accent)]/5' : ''}`}>
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.current?.click() } }}
+            className={`card flex min-h-64 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] flex-col items-center justify-center gap-3 border-2 border-dashed text-center lg:col-span-2 ${arrastando ? 'border-[var(--accent)] bg-[var(--accent)]/5' : ''}`}>
             <FileUp size={40} className="text-accent" />
             <div className="text-lg font-semibold">Arraste o extrato ou a fatura do seu banco aqui</div>
             <div className="text-sm text-slate-500">ou clique para escolher · arquivos OFX ou CSV de qualquer banco</div>
@@ -154,7 +178,7 @@ export default function Importar({ dados }: { dados: Dados }) {
             </div>
             <div>
               <b>Reconhecidos automaticamente</b>
-              <p className="text-slate-500">CSV da fatura e do extrato do Nubank, e OFX de qualquer banco.</p>
+              <p className="text-slate-500">CSV da fatura e do extrato do Nubank, OFX de qualquer banco e CSV com colunas que você já confirmou antes.</p>
             </div>
             <p className="flex gap-2 rounded-lg bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               <ShieldCheck size={16} className="shrink-0 text-emerald-500" /> O arquivo é lido só aqui no seu navegador. Nada é enviado para a internet e o app nunca pede senha de banco.
@@ -167,6 +191,12 @@ export default function Importar({ dados }: { dados: Dados }) {
 
       {res && (
         <div>
+          {reconhecido && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+              <CheckCircle2 size={16} className="text-emerald-500" /> Colunas reconhecidas: {res.fonte === 'cartao' ? 'fatura do cartão' : 'extrato da conta'}{res.banco && `, ${res.banco}`}
+              <button className="btn-outline !py-1" onClick={ajustarColunas}><Columns3 size={14} /> Ajustar</button>
+            </div>
+          )}
           <div className="card mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div><span className="label">Arquivo</span><div className="truncate text-sm font-medium">{arquivo}</div><div className="text-xs text-slate-500">{res.formato}</div></div>
             <div><span className="label">Lançar na conta / cartão</span><SelectConta contas={contaNova && !dados.contas.some((c) => c.id === contaNova.id) ? [...dados.contas, { ...contaNova, nome: `${contaNova.nome} (nova)` }] : dados.contas} value={contaId} onChange={setContaId} vazio="Escolha…" /></div>
@@ -211,14 +241,14 @@ export default function Importar({ dados }: { dados: Dados }) {
             <table className="w-full min-w-[760px] text-sm">
               <thead className="border-b border-slate-200 text-left text-xs text-slate-500 dark:border-slate-800">
                 <tr>
-                  <th className="w-10 p-3"><input type="checkbox" checked={incluidas.length === linhas.length} onChange={(e) => setLinhas((ls) => ls.map((l) => ({ ...l, incluir: e.target.checked })))} /></th>
+                  <th className="w-10 p-3"><input type="checkbox" aria-label="Incluir todos" checked={incluidas.length === linhas.length} onChange={(e) => setLinhas((ls) => ls.map((l) => ({ ...l, incluir: e.target.checked })))} /></th>
                   <th className="p-3">Data</th><th className="p-3">Descrição</th><th className="p-3 text-right">Valor</th><th className="p-3">Tipo</th><th className="p-3">Categoria</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {visiveis.map((l) => (
-                  <tr key={l.id} className={l.incluir ? '' : 'opacity-50'}>
-                    <td className="p-3"><input type="checkbox" checked={l.incluir} onChange={(e) => mudar(l.id, { incluir: e.target.checked })} /></td>
+                  <tr key={l.id} className={l.incluir ? '' : 'text-slate-500'}>
+                    <td className="p-3"><input type="checkbox" aria-label={`Incluir ${l.t.descricao}`} checked={l.incluir} onChange={(e) => mudar(l.id, { incluir: e.target.checked })} /></td>
                     <td className="whitespace-nowrap p-3 text-slate-500">{dataBR(l.t.data)}</td>
                     <td className="p-3">
                       <div>{l.t.descricao}</div>
@@ -272,7 +302,9 @@ function PainelMapeamento({ estado, setEstado, arquivo, erro, cancelar, confirma
       <div className="card space-y-3 lg:col-span-2">
         <div>
           <h2 className="font-semibold">Confirme as colunas</h2>
-          <p className="text-sm text-slate-500">Não reconheci o formato de <b>{arquivo}</b> automaticamente. Confira as sugestões e veja a prévia ao lado.</p>
+          <p className="text-sm text-slate-500">{estado.lembrada
+            ? <>Preenchi com as colunas que você já confirmou em um arquivo como <b>{arquivo}</b>. Confira se é fatura ou extrato, o banco e a prévia ao lado.</>
+            : <>Não reconheci o formato de <b>{arquivo}</b> automaticamente. Confira as sugestões e veja a prévia ao lado.</>}</p>
         </div>
         <Campo label="Banco (opcional, usado para nomear a conta)">
           <input className="input" placeholder="ex.: Inter, Itaú…" value={banco} onChange={(e) => setEstado({ ...estado, banco: e.target.value })} />

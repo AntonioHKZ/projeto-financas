@@ -43,13 +43,25 @@ export function Dialogos() {
   const p = useSyncExternalStore(assinar, () => pedido)
   const lista = useSyncExternalStore(assinar, () => avisos)
   const botao = useRef<HTMLButtonElement>(null)
+  const botaoCancelar = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!p) return
+    const focoAnterior = document.activeElement
     botao.current?.focus()
-    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') p.responder(false) }
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') p.responder(false)
+      if (e.key !== 'Tab') return
+      e.preventDefault()
+      ;(document.activeElement === botao.current ? botaoCancelar : botao).current?.focus()
+    }
     window.addEventListener('keydown', tecla)
-    return () => window.removeEventListener('keydown', tecla)
+    return () => {
+      window.removeEventListener('keydown', tecla)
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && focoAnterior instanceof HTMLElement && focoAnterior.isConnected) focoAnterior.focus()
+      })
+    }
   }, [p])
 
   return (
@@ -60,29 +72,29 @@ export function Dialogos() {
           <div role="alertdialog" aria-modal="true" aria-labelledby="dlg-titulo"
             className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-slate-900">
             <div className="flex gap-4">
-              <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${p.perigo ? 'bg-rose-500/15 text-rose-600' : 'bg-[var(--accent)]/15 text-accent'}`}>
+              <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${p.perigo ? 'bg-rose-500/15 text-rose-600' : 'bg-slate-100 text-accent dark:bg-slate-800'}`}>
                 {p.perigo ? <AlertTriangle size={20} /> : <HelpCircle size={20} />}
               </div>
               <div className="min-w-0 flex-1">
                 <h2 id="dlg-titulo" className="font-semibold">{p.titulo}</h2>
-                {p.mensagem && <div className="mt-1 text-sm text-slate-500 dark:text-slate-400">{p.mensagem}</div>}
+                {p.mensagem && <div className="mt-1 text-sm text-slate-500">{p.mensagem}</div>}
               </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <button className="btn-ghost" onClick={() => p.responder(false)}>{p.cancelar ?? 'Cancelar'}</button>
+              <button ref={botaoCancelar} className="btn-ghost" onClick={() => p.responder(false)}>{p.cancelar ?? 'Cancelar'}</button>
               <button ref={botao} className={p.perigo ? 'btn-danger' : 'btn-primary'} onClick={() => p.responder(true)}>{p.acao ?? 'Confirmar'}</button>
             </div>
           </div>
         </div>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end md:pr-6">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end md:pr-6">
         {lista.map((a) => (
           <div key={a.id} role="status"
             className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-lg animate-[aparecer_.15s_ease-out] dark:border-slate-700 dark:bg-slate-800">
             {a.tipo === 'erro' ? <XCircle size={18} className="mt-0.5 shrink-0 text-rose-500" /> : <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-500" />}
             <div className="flex-1">{a.texto}</div>
-            <button className="text-slate-400 hover:text-slate-600" onClick={() => fecharAviso(a.id)} aria-label="Fechar aviso"><X size={16} /></button>
+            <button className="-m-2 p-2 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100" onClick={() => fecharAviso(a.id)} aria-label="Fechar aviso"><X size={16} /></button>
           </div>
         ))}
       </div>

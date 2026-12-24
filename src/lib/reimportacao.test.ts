@@ -53,6 +53,28 @@ describe('reimportar os arquivos de exemplo', () => {
   })
 })
 
+describe('Nubank com título antes do cabeçalho', () => {
+  const TITULO = 'Extrato do Nubank\nPeríodo,outubro de 2026\n'
+  const casos: [string, string, string[]][] = [
+    ['extrato.csv', extratoNubank, ['conta:2026-10-01|-35|mfj5e4', 'conta:2026-10-05|6500|7l5nf1', 'conta:2026-10-10|-1800|1a7xfji', 'conta:2026-10-20|-110|dohvo6']],
+    ['fatura.csv', faturaNubank, ['cartao:2026-10-02|-45.9|olyh2d', 'cartao:2026-10-03|-18.5|vgy1lo', 'cartao:2026-10-03|-18.5|vgy1lo#2', 'cartao:2026-10-18|-200|1cskjdx']],
+  ]
+  it('o que entrou com título não entra de novo sem título, nem o contrário', () => {
+    for (const [nome, texto] of casos) {
+      expect(novos(ler(TITULO + texto, nome), { lancamentos: salvar(ler(texto, nome)) }), nome).toEqual([])
+      expect(novos(ler(texto, nome), { lancamentos: salvar(ler(TITULO + texto, nome)) }), nome).toEqual([])
+    }
+  })
+  it('reconhece o que entrou pela tela de colunas, antes de o formato ser reconhecido', () => {
+    for (const [nome, texto, marcas] of casos) for (const banco of ['csv', 'nubank']) {
+      const lancamentos = marcas.map((m) => salvo(`${banco}-${m}`))
+      const linhas = analisar(ler(TITULO + texto, nome), { ...vazio, lancamentos })
+      expect(linhas.filter((l) => l.aviso === 'Já importado antes'), `${nome} ${banco}`).toHaveLength(marcas.length)
+      expect(linhas.some((l) => l.t.hash.startsWith('nu-')), nome).toBe(true)
+    }
+  })
+})
+
 describe('marcas com linhas repetidas e coluna trocada', () => {
   const colunas: Partial<Mapeamento>[] = [{}, { colDesc: 1 }, { colDesc: 2, colHistorico: -1 }]
 

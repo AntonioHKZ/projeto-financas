@@ -76,6 +76,36 @@ describe('Nubank (reconhecido automaticamente)', () => {
   })
 })
 
+describe('Nubank com título antes do cabeçalho', () => {
+  const TITULO = 'Extrato do Nubank\nPeríodo,outubro de 2026\n'
+  const lido = (texto: string, nome?: string) => {
+    const { banco, fonte, transacoes } = pronto(lerArquivo(texto, nome))
+    return { banco, fonte, transacoes: transacoes.map(({ mesCobranca, outrasLeituras, ...t }) => t) }
+  }
+  it('fatura e extrato dão o mesmo resultado, com e sem título', () => {
+    expect(lido(TITULO + FATURA_NU, 'fatura.csv')).toEqual(lido(FATURA_NU, 'fatura.csv'))
+    expect(lido(TITULO + EXTRATO_NU)).toEqual(lido(EXTRATO_NU))
+    expect(lido(TITULO + EXTRATO_NU).transacoes).toHaveLength(3)
+  })
+  it('arquivo com título de outro banco vai para a tela de colunas', () => {
+    expect(lerArquivo(TITULO + EXTRATO_NU, 'extrato-inter.csv').tipo).toBe('mapear')
+    expect(lerArquivo('Banco Inter\n' + EXTRATO_NU, 'extrato.csv').tipo).toBe('mapear')
+    expect(lerArquivo('Cooperativa Sicoob\n' + EXTRATO_NU, 'extrato.csv').tipo).toBe('mapear')
+  })
+  it('sem citar o Nubank no nome ou no título, vai para a tela de colunas', () => {
+    expect(lerArquivo('Extrato\n' + EXTRATO_NU, 'extrato.csv').tipo).toBe('mapear')
+    expect(lerArquivo('Report\ndate,title,amount\n01/10/2026,Loja,10.00\n').tipo).toBe('mapear')
+    expect(lerArquivo('Extrato\n' + EXTRATO_NU, 'nubank.csv').tipo).toBe('pronto')
+    expect(lerArquivo(EXTRATO_NU, 'extrato-inter.csv').tipo).toBe('pronto')
+  })
+  it('citando o Nubank, sem transações ou com linha sem descrição também vai para a tela', () => {
+    const ler = (linhas: string) => lerArquivo('Nubank\nData;Descrição;Identificador;Valor\n' + linhas, 'extrato.csv').tipo
+    expect(ler('2026-10-01;Loja;a1;-10,00\n')).toBe('mapear')
+    expect(ler('01/10/2026;Loja;a1;-10,00\n02/10/2026;;a2;-10,00\n')).toBe('mapear')
+    expect(ler('01/10/2026;Loja;a1;-10,00\n')).toBe('pronto')
+  })
+})
+
 describe('OFX de qualquer banco', () => {
   it('identifica o banco pelo código e lê conta', () => {
     const r = pronto(lerArquivo(OFX_ITAU))

@@ -9,6 +9,7 @@ export type Pagina = 'painel' | 'relatorio' | 'extrato' | 'parcelados' | 'assina
 export interface FiltrosExtrato {
   categoriaId?: string
   contaId?: string
+  status?: 'pago' | 'pendente'
 }
 
 export type Edicao =
@@ -22,6 +23,7 @@ export interface Ctx {
   ir: (p: Pagina, filtros?: FiltrosExtrato) => void
   filtrosIniciais: FiltrosExtrato
   editar: (e: Edicao) => void
+  novo: () => void
   visao: string
   setVisao: (v: string) => void
   opcoesVisao: OpcaoVisao[]

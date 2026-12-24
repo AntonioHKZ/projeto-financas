@@ -1,5 +1,7 @@
 # 💰 Minhas Finanças
 
+![Painel do mês, extrato filtrado e tema escuro, com dados fictícios](docs/painel.gif)
+
 App web de finanças pessoais para responder, de um jeito simples, **"quanto eu tenho para pagar este mês e nos próximos?"**
 
 Reúne em um só lugar os gastos do dia a dia, as compras parceladas que ainda vão cair na fatura, as assinaturas e as contas fixas, com uma projeção dos próximos 12 meses. Funciona **offline e 100% no navegador**: seus dados nunca saem do seu computador.
@@ -9,11 +11,10 @@ Reúne em um só lugar os gastos do dia a dia, as compras parceladas que ainda v
 ## Funcionalidades
 
 **Painel**
-- Receitas, despesas, saldo previsto e quanto ainda falta pagar no mês
-- Gráfico de gastos por categoria (clique para filtrar o extrato)
-- Orçamento por categoria com alerta quando passa do limite
-- Projeção de 12 meses separando parcelas, assinaturas/fixas e gastos avulsos
-- Próximos vencimentos
+- Quanto deve sobrar (ou faltar) no mês, com uma barra que mostra o que já foi pago, o que falta pagar e o que sobra
+- As próximas contas a pagar, para marcar como pagas ali mesmo
+- Gastos por categoria com o limite de cada uma (clique para abrir o extrato filtrado)
+- Projeção de 12 meses separando parcelas, assinaturas/fixas e gastos avulsos, e quando as parcelas acabam
 
 **Relatório do mês**
 - Uma página curta: quanto sobrou, para onde foi o dinheiro, o que falta pagar e o que mudou em relação ao mês anterior
@@ -36,11 +37,12 @@ Reúne em um só lugar os gastos do dia a dia, as compras parceladas que ainda v
 - Parcelas viram compras parceladas automaticamente; reimportar não duplica nada
 - Sugere a categoria de cada item pelo nome da loja ou pela categoria que o próprio banco informa, cria as que faltam e aprende com as suas correções
 - Reconhece a mesma loja mesmo com prefixos de pagamento (`PAG*`, `MP *`), códigos ou a cidade no fim da descrição
+- Lembra as colunas do CSV do seu banco depois da primeira confirmação
 - Corrigir a categoria de um item corrige os iguais do mesmo arquivo; no fim, o app avisa o que ficou sem categoria
 
 **Personalização**
-- Tema claro/escuro e cor de destaque
-- Categorias (emoji, cor, limite mensal), contas e cartões
+- Tema claro/escuro e cor de destaque, com o contraste dos textos ajustado à cor escolhida
+- Categorias (seletor de emoji, cor, limite mensal), contas e cartões
 - Avisa quando uma categoria repete o nome de outra ("uber", "UBER", "Úber") e junta as duas em uma só
 - Backup e restauração em JSON
 
@@ -49,7 +51,7 @@ Reúne em um só lugar os gastos do dia a dia, as compras parceladas que ainda v
 | Formato | Bancos | Como funciona |
 |---|---|---|
 | **OFX** | Qualquer banco que exporte OFX (Itaú, Bradesco, BB, Caixa, Santander, Inter, Nubank, C6…) | Reconhecido automaticamente, banco identificado pelo código |
-| **CSV** | Qualquer banco | O app sugere as colunas (data, descrição, valor) e você confirma com uma prévia |
+| **CSV** | Qualquer banco | O app sugere as colunas (data, descrição, valor) e você confirma com uma prévia; depois, arquivos com as mesmas colunas podem ir direto para a revisão |
 | **CSV Nubank** | Fatura do cartão e extrato da conta | Reconhecido automaticamente, sem configurar nada |
 
 Arquivos de exemplo fictícios para testar estão em [`exemplos/`](exemplos/).
@@ -77,12 +79,12 @@ Abra http://localhost:5173. O app começa vazio: crie suas categorias e contas e
 | Comando | O que faz |
 |---|---|
 | `npm run dev` | Servidor de desenvolvimento |
-| `npm test` | Testes da importação de arquivos |
+| `npm test` | Testes automáticos dos cálculos, da importação e das cores |
 | `npm run build` | Versão de produção em `dist/` |
 
 ## Tecnologias
 
-React · TypeScript · Vite · Tailwind CSS · Recharts · Dexie (IndexedDB) · Vitest
+React · TypeScript · Vite · Tailwind CSS · Dexie (IndexedDB) · Vitest
 
 ## Estrutura
 

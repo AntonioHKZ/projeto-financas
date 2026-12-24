@@ -2,58 +2,159 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-titulo: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+
+  --color-slate-50: #f1f4f3;
+  --color-slate-100: #e6ebe9;
+  --color-slate-200: #d9e0dd;
+  --color-slate-300: #b9c6c0;
+  --color-slate-400: #5c6963;
+  --color-slate-500: #55625c;
+  --color-slate-600: #46524c;
+  --color-slate-700: #35403b;
+  --color-slate-800: #2a3530;
+  --color-slate-900: #17231d;
+  --color-slate-950: #0f1412;
+
+  --color-emerald-500: #15805a;
+  --color-emerald-600: #0b6b47;
+  --color-rose-500: #d11f48;
+  --color-rose-600: #b5123b;
+  --color-amber-600: #875000;
+  --color-indigo-500: #4a43d6;
+}
+
 :root {
   --accent: #8b5cf6;
+  --accent-fundo: #825ae7;
+  --accent-letra: #ffffff;
+  --accent-texto-claro: #6b48bd;
+  --accent-texto-escuro: #a98afa;
+  --accent-texto: var(--accent-texto-claro);
+  --accent-barra-claro: #825ae7;
+  --accent-barra-escuro: #825ae7;
+  --accent-barra: var(--accent-barra-claro);
+  --pago: #b9c6c0;
+  --a-pagar: #17231d;
+  --controle: #83918a;
 }
 
-html,
-body,
-#root {
-  min-height: 100%;
+.dark {
+  --accent-texto: var(--accent-texto-escuro);
+  --accent-barra: var(--accent-barra-escuro);
+  --pago: #4d5c55;
+  --a-pagar: #e9efec;
+  --controle: #7b8982;
+
+  --color-slate-100: #e9efec;
+  --color-slate-300: #c9d3ce;
+  --color-slate-400: #a9b5af;
+  --color-slate-500: #a9b5af;
+  --color-slate-600: #7b8982;
+  --color-slate-700: #46534d;
+  --color-slate-900: #19211e;
+
+  --color-emerald-500: #4fbf8d;
+  --color-emerald-600: #6fd3a5;
+  --color-rose-500: #ff7a93;
+  --color-rose-600: #ff8fa3;
+  --color-amber-600: #f2b84b;
+  --color-indigo-500: #b0b1ff;
 }
 
-body {
-  @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-slate-50 font-sans text-slate-900 antialiased tabular-nums dark:bg-slate-950 dark:text-slate-100;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-texto);
+    outline-offset: 2px;
+  }
+
+  input[type="checkbox"] {
+    width: 1.125rem;
+    height: 1.125rem;
+    accent-color: var(--accent-fundo);
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
 }
 
-.card {
-  @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900;
-}
+@layer components {
+  .card {
+    @apply rounded-xl border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 print:border print:border-slate-200;
+  }
 
-.input {
-  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30 dark:border-slate-700 dark:bg-slate-800;
-}
+  .input {
+    @apply min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[var(--accent-texto)] focus:ring-2 focus:ring-[var(--accent)]/30 max-md:min-h-11 dark:border-slate-700 dark:bg-slate-800;
+  }
 
-.label {
-  @apply mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400;
+  .label {
+    @apply mb-1 block text-xs font-medium text-slate-500;
+  }
+
+  .btn-primary {
+    @apply btn min-h-10 bg-[var(--accent-fundo)] font-semibold text-[var(--accent-letra)] hover:ring-2 hover:ring-[var(--accent)]/40 max-md:min-h-11;
+  }
+
+  .btn-ghost {
+    @apply btn text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800;
+  }
+
+  .btn-outline {
+    @apply btn min-h-10 border border-slate-300 hover:bg-slate-100 max-md:min-h-11 dark:border-slate-700 dark:hover:bg-slate-800;
+  }
+
+  .btn-danger {
+    @apply btn min-h-10 bg-[#b5123b] font-semibold text-white hover:bg-[#9c0f33] max-md:min-h-11;
+  }
+
+  .btn-icone {
+    @apply btn h-10 w-10 shrink-0 !p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-900 max-md:h-11 max-md:w-11 dark:hover:bg-slate-800 dark:hover:text-slate-100;
+  }
+
+  .link {
+    @apply inline-flex min-h-11 items-center gap-1 font-semibold text-accent hover:underline;
+  }
+
+  .hachura {
+    background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(255 255 255 / 0.55) 5px 8px);
+  }
+
+  .dark .hachura {
+    background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgb(0 0 0 / 0.45) 5px 8px);
+  }
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50 cursor-pointer;
+  @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition disabled:opacity-50;
 }
 
-.btn-primary {
-  @apply btn bg-[var(--accent)] text-white hover:brightness-110;
-}
-
-.btn-ghost {
-  @apply btn text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800;
-}
-
-.btn-outline {
-  @apply btn border border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800;
-}
-
-.btn-danger {
-  @apply btn bg-rose-600 text-white hover:bg-rose-700;
+@utility text-accent {
+  color: var(--accent-texto);
 }
 
 @keyframes aparecer {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }
   to { opacity: 1; transform: none; }
-}
-
-.text-accent {
-  color: var(--accent);
 }

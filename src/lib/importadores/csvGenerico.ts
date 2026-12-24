@@ -28,8 +28,10 @@ function acharTexto(cab: string[], usados: Set<number>): { colDesc: number; colH
   return { colDesc: colDescricao, colHistorico }
 }
 
-function mapearPeloCabecalho(linhas: string[][]): Omit<Mapeamento, 'fonte' | 'inverter'> | undefined {
-  for (let i = 0; i < Math.min(15, linhas.length); i++) {
+export const LINHAS_ATE_O_CABECALHO = 15
+
+export function mapearPeloCabecalho(linhas: string[][]): Omit<Mapeamento, 'fonte' | 'inverter'> | undefined {
+  for (let i = 0; i < Math.min(LINHAS_ATE_O_CABECALHO, linhas.length); i++) {
     const cab = linhas[i].map((c) => normalizar(c))
     const usados = new Set<number>()
     const colData = acharColuna(cab, RE.data, usados)
@@ -167,4 +169,20 @@ export function parseComMapeamento(linhas: string[][], map: Mapeamento, nomeArqu
     banco, fonte: map.fonte, transacoes,
     mesFatura,
   }
+}
+
+export function comMarcasDoMapeamento(r: ResultadoParse, linhas: string[][], nomeArquivo?: string): ResultadoParse {
+  const map = { ...sugerirMapeamento(linhas, nomeArquivo), fonte: r.fonte }
+  const chave = (t: TransacaoBruta) => JSON.stringify([t.data, t.valor, t.tipo, normalizar(t.descricao)])
+  const leituras = [undefined, r.banco].map((banco) => {
+    const porChave = new Map<string, TransacaoBruta[]>()
+    for (const t of parseComMapeamento(linhas, map, nomeArquivo, banco).transacoes) porChave.set(chave(t), [...(porChave.get(chave(t)) ?? []), t])
+    return porChave
+  })
+  const transacoes = r.transacoes.map((t): TransacaoBruta => {
+    const iguais = leituras.flatMap((porChave) => porChave.get(chave(t))?.shift() ?? [])
+    const outrasLeituras = iguais.flatMap(({ hash, descBase, valor, parcela, outrasLeituras = [] }) => [{ hash, descBase, valor, parcela }, ...outrasLeituras])
+    return { ...t, mesCobranca: iguais[0]?.mesCobranca, outrasLeituras }
+  })
+  return { ...r, transacoes }
 }

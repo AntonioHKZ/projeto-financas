@@ -7,11 +7,12 @@ export function decodificar(buf: ArrayBuffer): string {
   return new TextDecoder('windows-1252').decode(buf)
 }
 
-function detectarSeparador(texto: string): string {
+export const SEPARADORES = [';', '\t', ',']
+
+export function detectarSeparador(texto: string): string {
   const amostra = texto.split(/\r?\n/).slice(0, 8).join('\n')
   const conta = (c: string) => amostra.split(c).length - 1
-  const cands = [';', '\t', ',']
-  for (const c of cands.slice(0, 2)) if (conta(c) > 0 && conta(c) >= conta(',') / 2) return c
+  for (const c of SEPARADORES.slice(0, 2)) if (conta(c) > 0 && conta(c) >= conta(',') / 2) return c
   return ','
 }
 
@@ -156,6 +157,12 @@ export function mesFaturaSugerido(ts: TransacaoBruta[], nomeArquivo?: string): s
   return datas.length ? addMes(datas[datas.length - 1].slice(0, 7), 1) : undefined
 }
 
+export const BANCO_PELO_CODIGO: Record<string, string> = {
+  '001': 'Banco do Brasil', '033': 'Santander', '077': 'Inter', '104': 'Caixa', '208': 'BTG', '237': 'Bradesco',
+  '260': 'Nubank', '290': 'PagBank', '323': 'Mercado Pago', '336': 'C6 Bank', '341': 'Itaú', '380': 'PicPay',
+  '102': 'XP', '748': 'Sicredi', '756': 'Sicoob', '212': 'Banco Original', '655': 'Neon', '422': 'Safra',
+}
+
 const BANCOS: [RegExp, string][] = [
   [/nubank|\bnu_|^nu[_-]/i, 'Nubank'],
   [/\binter\b|bancointer/i, 'Inter'],
@@ -176,4 +183,16 @@ export function bancoPeloNome(texto?: string): string | undefined {
   return BANCOS.find(([re]) => re.test(texto))?.[1]
 }
 
+const OUTROS_BANCOS = [...Object.values(BANCO_PELO_CODIGO).filter((banco) => !bancoPeloNome(banco)), 'Banrisul', 'Cresol', 'Banestes', 'Sofisa', 'Daycoval', 'BRB', 'Ailos', 'Unicred', 'Agibank', 'Digio', 'Will Bank']
+
+export function bancosCitados(texto = ''): string[] {
+  const palavras = normalizar(texto).replace(/[^a-z0-9]+/g, ' ')
+  const conhecidos = BANCOS.filter(([re]) => re.test(texto) || re.test(palavras)).map(([, banco]) => banco)
+  return [...conhecidos, ...OUTROS_BANCOS.filter((banco) => ` ${palavras} `.includes(` ${normalizar(banco).replace('banco ', '')} `))]
+}
+
 export const slug = (s?: string) => (s ? normalizar(s).replace(/[^a-z0-9]+/g, '') : 'csv')
+
+export function mesmoNomeDeBanco(a?: string, b?: string): boolean {
+  return slug(bancoPeloNome(a) ?? a) === slug(bancoPeloNome(b) ?? b)
+}

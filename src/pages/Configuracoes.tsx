@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
-import { Moon, Sun, Plus, Trash2, Download, Upload, Sparkles, AlertTriangle } from 'lucide-react'
+import { Moon, Sun, Plus, Trash2, Download, Upload, Sparkles, AlertTriangle, ChevronDown } from 'lucide-react'
 import { Cabecalho } from '../components/Cabecalho'
 import { aplicarDestaque, aplicarTema, CORES_DESTAQUE, destaqueAtual, temaAtual } from '../app/tema'
-import { apagarTudo, criarSugestoes, db, exportarTudo, migrarBackup, substituirTudo, VERSAO_BACKUP } from '../lib/db'
+import { apagarTudo, CATEGORIAS_PADRAO, criarSugestoes, db, exportarTudo, migrarBackup, substituirTudo, VERSAO_BACKUP } from '../lib/db'
 import { categoriaComMesmoNome, categoriasRepetidas, juntarCategorias, nomeLivre, usoDaCategoria } from '../lib/categorias'
+import { PALAVRAS } from '../lib/categorizacao'
 import { carregarExemplo } from '../lib/exemplo'
 import { hojeISO, uid, type Centavos } from '../lib/format'
-import type { Categoria, Conta, Dados } from '../lib/types'
-import { InputMoeda, SelectCategoria } from '../components/ui'
+import type { Categoria, Conta, Dados, Regra } from '../lib/types'
+import { InputMoeda } from '../components/ui'
+import { SeletorEmoji } from '../components/SeletorEmoji'
 import { avisar, confirmar } from '../components/Dialogos'
 import { bancoDaConta } from '../lib/visao'
 
@@ -66,9 +68,9 @@ export default function Configuracoes({ dados }: { dados: Dados }) {
           <div className="flex flex-wrap items-center gap-2">
             {CORES_DESTAQUE.map((c) => (
               <button key={c} onClick={() => trocarDestaque(c)} aria-label={c}
-                className={`h-8 w-8 rounded-full ring-offset-2 ring-offset-white dark:ring-offset-slate-900 ${destaque === c ? 'ring-2 ring-slate-400' : ''}`} style={{ background: c }} />
+                className={`h-8 w-8 max-md:h-11 max-md:w-11 rounded-full ring-offset-2 ring-offset-white dark:ring-offset-slate-900 ${destaque === c ? 'ring-2 ring-slate-400' : ''}`} style={{ background: c }} />
             ))}
-            <input type="color" value={destaque} onChange={(e) => trocarDestaque(e.target.value)} className="h-8 w-10 cursor-pointer rounded border-0 bg-transparent" title="Outra cor" />
+            <input type="color" value={destaque} onChange={(e) => trocarDestaque(e.target.value)} className="h-8 w-10 max-md:h-11 max-md:w-11 cursor-pointer rounded border-0 bg-transparent" aria-label="Outra cor" title="Outra cor" />
           </div>
         </section>
 
@@ -85,7 +87,7 @@ export default function Configuracoes({ dados }: { dados: Dados }) {
               }
             }}><Sparkles size={16} /> Carregar exemplo</button>
             <button className="btn-danger" onClick={async () => {
-              if (await confirmar({ titulo: 'Apagar todos os dados?', mensagem: 'Lançamentos, parcelados, assinaturas, categorias, contas e regras serão apagados. Não dá para desfazer, a não ser que você tenha um backup.', acao: 'Apagar tudo', perigo: true })) {
+              if (await confirmar({ titulo: 'Apagar todos os dados?', mensagem: 'Lançamentos, parcelados, assinaturas, categorias, contas e o que o app aprendeu serão apagados. Não dá para desfazer, a não ser que você tenha um backup.', acao: 'Apagar tudo', perigo: true })) {
                 await apagarTudo(); avisar('Todos os dados foram apagados.')
               }
             }}><AlertTriangle size={16} /> Apagar tudo</button>
@@ -94,7 +96,7 @@ export default function Configuracoes({ dados }: { dados: Dados }) {
 
         <Categorias dados={dados} />
         <Contas dados={dados} />
-        <Regras dados={dados} />
+        <CategoriasAutomaticas dados={dados} />
       </div>
     </div>
   )
@@ -109,7 +111,7 @@ function Categorias({ dados }: { dados: Dados }) {
     const ok = await confirmar({
       titulo: `Juntar em ${manter.emoji} ${manter.nome}?`,
       mensagem: <>
-        Já existe uma categoria com esse nome. {outras.map((c) => `${c.emoji} ${c.nome}`).join(', ')} {outras.length === 1 ? 'deixa' : 'deixam'} de existir, e tudo passa para <b>{manter.emoji} {manter.nome}</b>: {itens} {itens === 1 ? 'item' : 'itens'} e {regras} {regras === 1 ? 'regra' : 'regras'}. Não dá para desfazer.
+        Já existe uma categoria com esse nome. {outras.map((c) => `${c.emoji} ${c.nome}`).join(', ')} {outras.length === 1 ? 'deixa' : 'deixam'} de existir, e tudo passa para <b>{manter.emoji} {manter.nome}</b>: {itens} {itens === 1 ? 'item' : 'itens'} e {regras} {regras === 1 ? 'loja aprendida' : 'lojas aprendidas'}. Não dá para desfazer.
       </>,
       acao: 'Juntar', cancelar: 'Voltar', perigo: true,
     })
@@ -157,18 +159,18 @@ function Categorias({ dados }: { dados: Dados }) {
           <button className="btn-outline !py-1" onClick={() => juntar(g.manter, g.outras)}>Juntar</button>
         </div>
       ))}
-      <div className="mb-1 hidden grid-cols-[3rem_1fr_2.5rem_8.5rem_2rem] gap-2 text-xs text-slate-500 @lg:grid"><span>Emoji</span><span>Nome</span><span>Cor</span><span>Limite/mês</span><span /></div>
+      <div className="mb-1 hidden grid-cols-[3rem_1fr_2.5rem_8.5rem_2.75rem] gap-2 text-xs text-slate-500 @lg:grid"><span>Emoji</span><span>Nome</span><span>Cor</span><span>Limite/mês</span><span /></div>
       <ul className="space-y-3 @lg:space-y-2">
         {dados.categorias.map((c) => (
-          <li key={c.id} className="grid grid-cols-[3rem_1fr_2rem] items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 @lg:grid-cols-[3rem_1fr_2.5rem_8.5rem_2rem] @lg:border-0 @lg:pt-0">
-            <input className="input !px-1 text-center" aria-label={`Emoji de ${c.nome}`} defaultValue={c.emoji} onBlur={(e) => salvar(c, { emoji: e.target.value || '🏷️' })} />
+          <li key={c.id} className="grid grid-cols-[3rem_1fr_2.75rem] items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 @lg:grid-cols-[3rem_1fr_2.5rem_8.5rem_2.75rem] @lg:border-0 @lg:pt-0">
+            <SeletorEmoji emoji={c.emoji} nome={c.nome} escolher={(emoji) => salvar(c, { emoji })} />
             <input className="input col-span-2 @lg:col-span-1" aria-label="Nome da categoria" defaultValue={c.nome} onBlur={(e) => renomear(c, e.target)} />
-            <input type="color" className="h-9 w-full cursor-pointer rounded bg-transparent" aria-label={`Cor de ${c.nome}`} defaultValue={c.cor} onBlur={(e) => salvar(c, { cor: e.target.value })} />
+            <input type="color" className="h-9 max-md:h-11 w-full cursor-pointer rounded bg-transparent" aria-label={`Cor de ${c.nome}`} defaultValue={c.cor} onBlur={(e) => salvar(c, { cor: e.target.value })} />
             <label className="relative flex items-center gap-2">
               <span className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400 @lg:sr-only">Limite/mês</span>
               <CampoLimite key={c.limite ?? 0} valor={c.limite} salvar={(limite) => salvar(c, { limite })} />
             </label>
-            <button className="btn-ghost !p-1.5 hover:!text-rose-500" aria-label={`Excluir ${c.nome}`} title="Excluir" onClick={() => excluir(c)}><Trash2 size={15} /></button>
+            <button className="btn-icone hover:!text-rose-500" aria-label={`Excluir ${c.nome}`} title="Excluir" onClick={() => excluir(c)}><Trash2 size={15} /></button>
           </li>
         ))}
       </ul>
@@ -186,23 +188,23 @@ function Contas({ dados }: { dados: Dados }) {
       </div>
       <p className="mb-3 text-sm text-slate-500">O <b>banco</b> agrupa as contas na visão por banco (seletor no topo do Painel e do Extrato). Contas importadas já vêm com o banco preenchido.</p>
       <datalist id="bancos-conhecidos">{BANCOS_CONHECIDOS.map((b) => <option key={b} value={b} />)}</datalist>
-      <div className="mb-1 hidden grid-cols-[1fr_9rem_6.5rem_2.5rem_4rem_2rem] gap-2 text-xs text-slate-500 @2xl:grid"><span>Nome</span><span>Banco</span><span>Tipo</span><span>Cor</span><span>Venc.</span><span /></div>
+      <div className="mb-1 hidden grid-cols-[1fr_9rem_6.5rem_2.75rem_4rem_2.75rem] gap-2 text-xs text-slate-500 @2xl:grid"><span>Nome</span><span>Banco</span><span>Tipo</span><span>Cor</span><span>Venc.</span><span /></div>
       <ul className="space-y-3 @2xl:space-y-2">
         {dados.contas.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 @2xl:grid @2xl:grid-cols-[1fr_9rem_6.5rem_2.5rem_4rem_2rem] @2xl:border-0 @2xl:pt-0">
-            <input className="input min-w-0 flex-1 basis-[46%]" aria-label="Nome da conta" defaultValue={c.nome} onBlur={(e) => e.target.value.trim() && salvar(c, { nome: e.target.value.trim() })} />
+          <li key={c.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 @2xl:grid @2xl:grid-cols-[1fr_9rem_6.5rem_2.75rem_4rem_2.75rem] @2xl:border-0 @2xl:pt-0">
+            <input className="input -order-2 min-w-0 flex-1 basis-[70%] @2xl:order-none" aria-label="Nome da conta" defaultValue={c.nome} onBlur={(e) => e.target.value.trim() && salvar(c, { nome: e.target.value.trim() })} />
             <input className="input !pr-1 min-w-0 flex-1 basis-[40%]" aria-label={`Banco de ${c.nome}`} list="bancos-conhecidos" placeholder={bancoDaConta({ ...c, banco: undefined }) ?? 'Banco'} defaultValue={c.banco ?? ''}
               onBlur={(e) => e.target.value.trim() !== (c.banco ?? '') && salvar(c, { banco: e.target.value.trim() || undefined })} />
             <select className="input min-w-0 flex-1 basis-24" aria-label={`Tipo de ${c.nome}`} value={c.tipo} onChange={(e) => salvar(c, { tipo: e.target.value as Conta['tipo'] })}>
               <option value="cartao">Cartão</option><option value="conta">Conta</option><option value="dinheiro">Dinheiro</option>
             </select>
-            <input type="color" className="h-9 w-10 shrink-0 cursor-pointer rounded bg-transparent" aria-label={`Cor de ${c.nome}`} defaultValue={c.cor} onBlur={(e) => salvar(c, { cor: e.target.value })} />
+            <input type="color" className="h-9 w-10 max-md:h-11 max-md:w-11 shrink-0 cursor-pointer rounded bg-transparent" aria-label={`Cor de ${c.nome}`} defaultValue={c.cor} onBlur={(e) => salvar(c, { cor: e.target.value })} />
             <label className="relative flex items-center gap-1.5">
               <span className="text-xs text-slate-500 dark:text-slate-400 @2xl:sr-only">Venc.</span>
               <input type="number" min={1} max={31} className="input !w-14 @2xl:!w-full" placeholder="—" defaultValue={c.diaVencimento ?? ''}
                 onBlur={(e) => salvar(c, { diaVencimento: Number(e.target.value) || undefined })} />
             </label>
-            <button className="btn-ghost w-8 shrink-0 !p-1.5 hover:!text-rose-500" aria-label={`Excluir ${c.nome}`} title="Excluir" onClick={async () => (await confirmar({ titulo: `Excluir ${c.nome}?`, mensagem: 'Os itens desta conta continuam no app, mas ficam sem conta.', acao: 'Excluir', perigo: true })) && db.contas.delete(c.id)}><Trash2 size={15} /></button>
+            <button className="btn-icone -order-1 hover:!text-rose-500 @2xl:order-none" aria-label={`Excluir ${c.nome}`} title="Excluir" onClick={async () => (await confirmar({ titulo: `Excluir ${c.nome}?`, mensagem: 'Os itens desta conta continuam no app, mas ficam sem conta.', acao: 'Excluir', perigo: true })) && db.contas.delete(c.id)}><Trash2 size={15} /></button>
           </li>
         ))}
       </ul>
@@ -210,37 +212,82 @@ function Contas({ dados }: { dados: Dados }) {
   )
 }
 
-function Regras({ dados }: { dados: Dados }) {
-  const [contem, setContem] = useState('')
-  const [cat, setCat] = useState('')
+const TOTAL_DE_PALAVRAS = new Set(Object.values(PALAVRAS).flat()).size
+const REGRAS_VISIVEIS = 12
+
+function CategoriasAutomaticas({ dados }: { dados: Dados }) {
+  const [verLojas, setVerLojas] = useState(false)
+  const emojiDe = (nome: string) => (categoriaComMesmoNome(nome, dados.categorias) ?? CATEGORIAS_PADRAO.find((c) => c.nome === nome))?.emoji
   return (
-    <section className="card lg:col-span-2">
-      <h2 className="mb-1 font-semibold">Regras de categorização (importação)</h2>
-      <p className="mb-3 text-sm text-slate-500">Quando a descrição importada contém o texto, aplica a categoria. Regras novas são criadas automaticamente quando você corrige a categoria de uma loja, na importação ou no Extrato.</p>
-      <form className="mb-3 flex flex-wrap gap-2" onSubmit={async (e) => {
-        e.preventDefault()
-        if (!contem.trim() || !cat) return
-        await db.regras.add({ id: uid(), contem: contem.trim().toLowerCase(), categoriaId: cat })
-        setContem('')
-      }}>
-        <input className="input max-w-xs" placeholder='Texto contém… (ex.: "uber")' value={contem} onChange={(e) => setContem(e.target.value)} />
-        <div className="w-56"><SelectCategoria categorias={dados.categorias} value={cat} onChange={setCat} vazio="Escolha a categoria" /></div>
-        <button className="btn-primary"><Plus size={14} /> Adicionar regra</button>
-      </form>
-      {dados.regras.length === 0 ? <p className="text-sm text-slate-500">Nenhuma regra ainda.</p> : (
-        <ul className="flex flex-wrap gap-2">
-          {dados.regras.map((r) => {
-            const c = dados.categorias.find((x) => x.id === r.categoriaId)
-            return (
-              <li key={r.id} className="flex max-w-full items-center gap-2 rounded-2xl border border-slate-200 py-1 pl-3 pr-1 text-sm dark:border-slate-700">
-                <span className="min-w-0 break-words">“{r.contem}” → {c ? `${c.emoji} ${c.nome}` : '?'}</span>
-                <button className="btn-ghost shrink-0 !p-1 hover:!text-rose-500" aria-label={`Excluir a regra ${r.contem}`} title="Excluir" onClick={() => db.regras.delete(r.id)}><Trash2 size={13} /></button>
-              </li>
-            )
-          })}
+    <section className="card @container lg:col-span-2">
+      <h2 className="mb-1 font-semibold">Categorias automáticas</h2>
+      <p className="text-sm text-slate-500 dark:text-slate-400">Ao importar, o app já reconhece sozinho <b>{TOTAL_DE_PALAVRAS} lojas e palavras</b> e sugere a categoria. Você não precisa configurar nada.</p>
+      <button className="btn-ghost -ml-3 mt-1 min-h-11" aria-expanded={verLojas} aria-controls="lojas-conhecidas" onClick={() => setVerLojas(!verLojas)}>
+        <ChevronDown size={16} className={`transition-transform ${verLojas ? 'rotate-180' : ''}`} /> {verLojas ? 'Esconder a lista' : 'Ver a lista'}
+      </button>
+      <div id="lojas-conhecidas" hidden={!verLojas}>
+        <p className="mb-1 mt-2 text-xs text-slate-500 dark:text-slate-400">Toque em uma categoria. Acentos e maiúsculas não fazem diferença.</p>
+        <div className="grid items-start gap-x-6 @2xl:grid-cols-2">
+          {Object.entries(PALAVRAS).map(([nome, palavras]) => (
+            <details key={nome} className="border-t border-slate-100 text-sm dark:border-slate-800">
+              <summary className="cursor-pointer py-2.5">{emojiDe(nome)} {nome} <span className="text-slate-500 dark:text-slate-400">({palavras.length})</span></summary>
+              <p className="break-words pb-3 text-slate-500 dark:text-slate-400">{palavras.join(', ')}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+      <Aprendidas dados={dados} />
+    </section>
+  )
+}
+
+function Aprendidas({ dados }: { dados: Dados }) {
+  const [verTodas, setVerTodas] = useState(false)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  const regras = dados.regras
+    .map((regra) => ({ regra, categoria: dados.categorias.find((c) => c.id === regra.categoriaId) }))
+    .sort((a, b) => Number(!!a.categoria) - Number(!!b.categoria) || a.regra.contem.localeCompare(b.regra.contem, 'pt-BR'))
+  const visiveis = verTodas ? regras : regras.slice(0, REGRAS_VISIVEIS)
+
+  const apagar = async (regra: Regra, botao: HTMLButtonElement) => {
+    const ok = await confirmar({
+      titulo: `Esquecer “${regra.contem}”?`,
+      mensagem: 'Os itens já salvos não mudam. Nas próximas importações, a sugestão vem dos seus itens anteriores ou das lojas que o app já conhece.',
+      acao: 'Esquecer', perigo: true,
+    })
+    if (!ok) { botao.focus(); return }
+    await db.regras.delete(regra.id)
+    titulo.current?.focus()
+    avisar('Pronto, o app esqueceu.')
+  }
+
+  return (
+    <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+      <h3 ref={titulo} tabIndex={-1} className="mb-1 text-sm font-semibold outline-none">O que o app aprendeu com você</h3>
+      <p className="text-sm text-slate-500 dark:text-slate-400">
+        {regras.length === 0
+          ? 'Nada ainda. Quando você corrige a categoria de uma loja, na importação ou no Extrato, o app lembra na próxima importação.'
+          : 'O app usa estas categorias nas próximas importações. Se alguma estiver errada, apague.'}
+      </p>
+      {regras.length > 0 && (
+        <ul className="mt-2 grid gap-x-6 @2xl:grid-cols-2">
+          {visiveis.map(({ regra, categoria }) => (
+            <li key={regra.id} className="flex items-center gap-2 border-b border-slate-100 py-0.5 text-sm dark:border-slate-800">
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                “{regra.contem}” <span aria-hidden="true">→</span><span className="sr-only">vai para</span>{' '}
+                {categoria
+                  ? <b className="font-medium">{categoria.emoji} {categoria.nome}</b>
+                  : <span className="text-amber-600">categoria excluída, não é mais usada</span>}
+              </span>
+              <button className="btn-icone hover:!text-rose-500" aria-label={`Esquecer ${regra.contem}`} title="Apagar" onClick={(e) => apagar(regra, e.currentTarget)}><Trash2 size={15} /></button>
+            </li>
+          ))}
         </ul>
       )}
-    </section>
+      {regras.length > REGRAS_VISIVEIS && (
+        <button className="btn-ghost -ml-3 mt-1 min-h-11" aria-expanded={verTodas} onClick={() => setVerTodas(!verTodas)}>{verTodas ? 'Mostrar menos' : `Ver todas (${regras.length})`}</button>
+      )}
+    </div>
   )
 }
 

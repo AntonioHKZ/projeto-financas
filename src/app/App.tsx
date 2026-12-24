@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { LayoutDashboard, ReceiptText, CreditCard, Repeat, Upload, Settings, Plus, FileText } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type AriaAttributes } from 'react'
+import { LayoutDashboard, ReceiptText, CreditCard, Repeat, Upload, Settings, Plus, FileText, Ellipsis } from 'lucide-react'
 import { AppCtx, type Edicao, type FiltrosExtrato, type Pagina } from './contexto'
 import { mesDe } from '../lib/format'
 import { useDados } from '../lib/useDados'
 import { filtrarPorVisao, opcoesDeVisao, TODOS, visaoValida } from '../lib/visao'
 import { ModalEdicao } from '../components/Formularios'
 import { Dialogos } from '../components/Dialogos'
+import { Modal } from '../components/ui'
 import Painel from '../pages/Painel'
 import Relatorio from '../pages/Relatorio'
 import Extrato from '../pages/Extrato'
@@ -14,15 +15,37 @@ import Assinaturas from '../pages/Assinaturas'
 import Importar from '../pages/Importar'
 import Configuracoes from '../pages/Configuracoes'
 
-const PAGINAS: { id: Pagina; nome: string; nomeCurto?: string; Icone: typeof LayoutDashboard }[] = [
+const PAGINAS: { id: Pagina; nome: string; Icone: typeof LayoutDashboard }[] = [
   { id: 'painel', nome: 'Painel', Icone: LayoutDashboard },
   { id: 'extrato', nome: 'Extrato', Icone: ReceiptText },
   { id: 'parcelados', nome: 'Parcelados', Icone: CreditCard },
   { id: 'assinaturas', nome: 'Assinaturas', Icone: Repeat },
   { id: 'importar', nome: 'Importar', Icone: Upload },
-  { id: 'configuracoes', nome: 'Configurações', nomeCurto: 'Config.', Icone: Settings },
+  { id: 'configuracoes', nome: 'Configurações', Icone: Settings },
   { id: 'relatorio', nome: 'Relatório', Icone: FileText },
 ]
+const PAGINAS_DO_MES: Pagina[] = ['painel', 'extrato', 'parcelados', 'assinaturas']
+const PAGINAS_EM_MAIS: Pagina[] = ['assinaturas', 'importar', 'configuracoes', 'relatorio']
+
+const CADASTRO_DA_PAGINA: Partial<Record<Pagina, Edicao['tipo']>> = { parcelados: 'parcelado', assinaturas: 'recorrente' }
+
+function ItemMenu({ id, nome, atual, ir }: { id: Pagina; nome: string; atual: Pagina; ir: (p: Pagina) => void }) {
+  const ativa = id === atual
+  return (
+    <button onClick={() => ir(id)} aria-current={ativa ? 'page' : undefined}
+      className={`flex min-h-10 w-full items-center border-l-[3px] px-3.5 text-left text-[15px] ${ativa ? 'border-[var(--accent-fundo)] font-semibold' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900 dark:hover:text-slate-100'}`}>
+      {nome}
+    </button>
+  )
+}
+
+function ItemBarra({ nome, Icone, ativo, onClick, ...resto }: { nome: string; Icone: typeof LayoutDashboard; ativo: boolean; onClick: () => void } & AriaAttributes) {
+  return (
+    <button onClick={onClick} {...resto} className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${ativo ? 'font-semibold text-accent' : 'text-slate-500'}`}>
+      <Icone size={21} /> {nome}
+    </button>
+  )
+}
 
 function paginaDoHash(): Pagina {
   const h = location.hash.slice(1) as Pagina
@@ -35,6 +58,7 @@ export default function App() {
   const [filtros, setFiltros] = useState<FiltrosExtrato>({})
   const [edicao, setEdicao] = useState<Edicao | null>(null)
   const [chaveEdicao, setChaveEdicao] = useState(0)
+  const [maisAberto, setMaisAberto] = useState(false)
   const dados = useDados()
   const [visaoSalva, setVisaoSalva] = useState(() => { try { return localStorage.getItem('visao') ?? TODOS } catch { return TODOS } })
   const opcoesVisao = useMemo(() => opcoesDeVisao(dados), [dados.contas, dados.lancamentos, dados.parcelados, dados.recorrentes])
@@ -64,25 +88,25 @@ export default function App() {
     setEdicao(e)
   }, [])
 
-  const ctx = useMemo(() => ({ mes, setMes, ir, filtrosIniciais: filtros, editar, visao, setVisao, opcoesVisao }), [mes, ir, filtros, editar, visao, setVisao, opcoesVisao])
+  const novo = useCallback(() => editar({ tipo: CADASTRO_DA_PAGINA[pagina] ?? 'lancamento' }), [editar, pagina])
+  const fecharMais = useCallback(() => setMaisAberto(false), [])
+
+  const ctx = useMemo(() => ({ mes, setMes, ir, filtrosIniciais: filtros, editar, novo, visao, setVisao, opcoesVisao }), [mes, ir, filtros, editar, novo, visao, setVisao, opcoesVisao])
+  const doMes = PAGINAS.filter((p) => PAGINAS_DO_MES.includes(p.id))
+  const demais = PAGINAS.filter((p) => !PAGINAS_DO_MES.includes(p.id))
 
   return (
     <AppCtx.Provider value={ctx}>
-      <div className="flex min-h-screen">
-        <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:flex print:hidden">
-          <div className="mb-6 flex items-center gap-2 px-2 text-lg font-bold">💰 <span>Finanças</span></div>
-          <nav className="flex flex-col gap-1">
-            {PAGINAS.map(({ id, nome, Icone }) => (
-              <button key={id} onClick={() => ir(id)}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${pagina === id ? 'bg-[var(--accent)]/10 text-accent' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
-                <Icone size={18} /> {nome}
-              </button>
-            ))}
+      <div className="mx-auto flex min-h-screen max-w-[1440px]">
+        <aside className="sticky top-0 hidden h-screen w-48 shrink-0 flex-col overflow-y-auto py-8 pl-4 md:flex lg:w-52 lg:pl-6 print:hidden">
+          <p className="mb-6 pl-4 text-lg font-semibold">Finanças</p>
+          <nav aria-label="Menu" className="space-y-5">
+            <div>{doMes.map((p) => <ItemMenu key={p.id} id={p.id} nome={p.nome} atual={pagina} ir={ir} />)}</div>
+            <div>{demais.map((p) => <ItemMenu key={p.id} id={p.id} nome={p.nome} atual={pagina} ir={ir} />)}</div>
           </nav>
-          <button className="btn-primary mt-6" onClick={() => editar({ tipo: 'lancamento' })}><Plus size={16} /> Novo</button>
         </aside>
 
-        <main className="min-w-0 flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-6">
+        <main className="min-w-0 flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3 md:pb-12 md:pl-6 md:pr-8 md:pt-7 lg:pl-8 lg:pr-10 print:p-0">
           {!dados.carregado ? <p className="text-slate-500">Carregando…</p> : (
             <>
               {pagina === 'painel' && <Painel dados={dadosVisao} />}
@@ -96,18 +120,25 @@ export default function App() {
           )}
         </main>
 
-        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 md:hidden print:hidden">
-          {PAGINAS.filter((p) => p.id !== 'relatorio').map(({ id, nome, nomeCurto, Icone }) => (
-            <button key={id} onClick={() => ir(id)} aria-label={nome} className={`flex flex-col items-center gap-0.5 py-2 text-[10px] ${pagina === id ? 'text-accent' : 'text-slate-500'}`}>
-              <Icone size={20} /> {nomeCurto ?? nome}
-            </button>
-          ))}
+        <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] dark:border-slate-800 dark:bg-slate-900 md:hidden print:hidden">
+          <ItemBarra nome="Painel" Icone={LayoutDashboard} ativo={pagina === 'painel'} aria-current={pagina === 'painel' ? 'page' : undefined} onClick={() => ir('painel')} />
+          <ItemBarra nome="Extrato" Icone={ReceiptText} ativo={pagina === 'extrato'} aria-current={pagina === 'extrato' ? 'page' : undefined} onClick={() => ir('extrato')} />
+          <button onClick={novo} className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs text-slate-500">
+            <span className="flex h-7 w-12 items-center justify-center rounded-full bg-[var(--accent-fundo)] text-[var(--accent-letra)]"><Plus size={20} /></span> Novo
+          </button>
+          <ItemBarra nome="Parcelas" Icone={CreditCard} ativo={pagina === 'parcelados'} aria-current={pagina === 'parcelados' ? 'page' : undefined} onClick={() => ir('parcelados')} />
+          <ItemBarra nome="Mais" Icone={Ellipsis} ativo={PAGINAS_EM_MAIS.includes(pagina)} aria-haspopup="dialog" aria-expanded={maisAberto} onClick={() => setMaisAberto(true)} />
         </nav>
-        <button onClick={() => editar({ tipo: 'lancamento' })} aria-label="Novo cadastro"
-          className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent)] text-white shadow-lg md:hidden print:hidden">
-          <Plus size={26} />
-        </button>
       </div>
+      <Modal titulo="Mais" aberto={maisAberto} fechar={fecharMais}>
+        <ul className="space-y-1">
+          {PAGINAS.filter((p) => PAGINAS_EM_MAIS.includes(p.id)).map(({ id, nome, Icone }) => (
+            <li key={id}>
+              <button className={`btn-ghost min-h-12 w-full !justify-start gap-3 text-base ${pagina === id ? '!text-accent' : ''}`} aria-current={pagina === id ? 'page' : undefined} onClick={() => { fecharMais(); ir(id) }}><Icone size={20} /> {nome}</button>
+            </li>
+          ))}
+        </ul>
+      </Modal>
       <ModalEdicao key={chaveEdicao} edicao={edicao} fechar={() => setEdicao(null)} dados={dados} />
       <Dialogos />
     </AppCtx.Provider>

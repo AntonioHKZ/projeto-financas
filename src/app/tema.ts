@@ -1,3 +1,5 @@
+import { corDeBarra, fundoComLetra, letraLegivel } from '../lib/cores'
+
 export const CORES_DESTAQUE = ['#8b5cf6', '#820ad1', '#6366f1', '#0ea5e9', '#14b8a6', '#22c55e', '#f59e0b', '#f97316', '#ef4444', '#ec4899']
 
 function ler(k: string): string | null {
@@ -23,7 +25,15 @@ export function destaqueAtual(): string {
 }
 
 export function aplicarDestaque(cor: string, salvar = true) {
-  document.documentElement.style.setProperty('--accent', cor)
+  const { fundo, letra } = fundoComLetra(cor)
+  const estilo = document.documentElement.style
+  estilo.setProperty('--accent', cor)
+  estilo.setProperty('--accent-fundo', fundo)
+  estilo.setProperty('--accent-letra', letra)
+  estilo.setProperty('--accent-texto-claro', letraLegivel(cor, 'claro'))
+  estilo.setProperty('--accent-texto-escuro', letraLegivel(cor, 'escuro'))
+  estilo.setProperty('--accent-barra-claro', corDeBarra(fundo, 'claro'))
+  estilo.setProperty('--accent-barra-escuro', corDeBarra(fundo, 'escuro'))
   if (salvar) gravar('destaque', cor)
 }
 

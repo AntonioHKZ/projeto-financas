@@ -43,6 +43,19 @@ export interface Mapeamento {
   inverter: boolean
 }
 
+export interface ArquivoCSV {
+  linhas: string[][]
+  separador: string
+  nomeArquivo?: string
+}
+
+export interface ColunasLembradas {
+  cabecalho: string[]
+  separador: string
+  banco?: string
+  colunas: Omit<Mapeamento, 'linhaCabecalho'>
+}
+
 export type Leitura =
   | { tipo: 'pronto'; resultado: ResultadoParse }
-  | { tipo: 'mapear'; linhas: string[][]; sugestao: Mapeamento; banco?: string; nomeArquivo?: string }
+  | ArquivoCSV & { tipo: 'mapear'; sugestao: Mapeamento; banco?: string; lembrada?: ColunasLembradas; reconhecido?: ResultadoParse }

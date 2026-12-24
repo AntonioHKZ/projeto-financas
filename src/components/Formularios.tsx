@@ -21,8 +21,8 @@ export function ModalEdicao({ edicao, fechar, dados }: { edicao: Edicao | null; 
       {novo && (
         <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
           {(['lancamento', 'parcelado', 'recorrente'] as const).map((t) => (
-            <button key={t} type="button" onClick={() => setAba(t)}
-              className={`rounded-lg py-1.5 text-sm font-medium ${aba === t ? 'bg-white shadow dark:bg-slate-900' : 'text-slate-500'}`}>
+            <button key={t} type="button" aria-pressed={aba === t} onClick={() => setAba(t)}
+              className={`min-h-11 rounded-lg px-1 text-sm leading-tight md:min-h-9 ${aba === t ? 'bg-white font-semibold dark:bg-slate-950' : 'text-slate-500'}`}>
               {TITULOS[t]}
             </button>
           ))}
@@ -42,7 +42,7 @@ function Rodape({ fechar, erro }: { fechar: () => void; erro?: string }) {
   return (
     <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
       {erro && <p role="alert" className="mr-auto text-sm text-rose-600">{erro}</p>}
-      <button type="button" className="btn-ghost" onClick={fechar}>Cancelar</button>
+      <button type="button" className="btn-ghost min-h-11 md:min-h-10" onClick={fechar}>Cancelar</button>
       <button type="submit" className="btn-primary">Salvar</button>
     </div>
   )
@@ -64,7 +64,7 @@ function FormLancamento({ item, dados, fechar }: { item?: Lancamento; dados: Dad
         <div className="grid grid-cols-2 gap-2">
           {(['despesa', 'receita'] as const).map((t) => (
             <button type="button" key={t} onClick={() => setF({ ...f, tipo: t })}
-              className={`btn border ${f.tipo === t ? (t === 'despesa' ? 'border-rose-500 bg-rose-500/10 text-rose-600' : 'border-emerald-500 bg-emerald-500/10 text-emerald-600') : 'border-slate-300 dark:border-slate-700'}`}>
+              className={`btn min-h-11 border md:min-h-10 ${f.tipo === t ? (t === 'despesa' ? 'border-rose-500 bg-rose-500/10 text-rose-600' : 'border-emerald-500 bg-emerald-500/10 text-emerald-600') : 'border-slate-300 dark:border-slate-700'}`}>
               {t === 'despesa' ? 'Despesa' : 'Receita'}
             </button>
           ))}
@@ -75,7 +75,7 @@ function FormLancamento({ item, dados, fechar }: { item?: Lancamento; dados: Dad
       <Campo label="Data"><input type="date" className="input" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} /></Campo>
       <Campo label="Categoria"><SelectCategoria categorias={dados.categorias} value={f.categoriaId} onChange={(v) => setF({ ...f, categoriaId: v })} /></Campo>
       <Campo label="Conta / cartão"><SelectConta contas={dados.contas} value={f.contaId} onChange={(v) => setF({ ...f, contaId: v })} /></Campo>
-      <label className="col-span-2 flex items-center gap-2 text-sm">
+      <label className="col-span-2 flex min-h-11 items-center gap-2 text-sm">
         <input type="checkbox" checked={f.pago ?? pagoPadrao(f.data.slice(0, 7))} onChange={(e) => setF({ ...f, pago: e.target.checked })} /> Já está pago
       </label>
       <div className="col-span-2"><Rodape fechar={fechar} erro={erro} /></div>

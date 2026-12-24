@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Categoria, Conta, Lancamento, Parcelado, Recorrente, Regra, Dados } from './types'
 import { uid } from './format'
+import { esquecerColunas } from './importadores/colunasLembradas'
 
 export const db = new Dexie('financas') as Dexie & {
   categorias: EntityTable<Categoria, 'id'>
@@ -95,4 +96,5 @@ export async function substituirTudo(d: Partial<Dados>) {
 
 export async function apagarTudo() {
   await substituirTudo({})
+  esquecerColunas()
 }
