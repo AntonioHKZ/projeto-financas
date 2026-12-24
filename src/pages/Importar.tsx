@@ -261,7 +261,7 @@ export default function Importar({ dados }: { dados: Dados }) {
                       <select className="input !py-1" value={l.acao} onChange={(e) => mudar(l.id, { acao: e.target.value as Acao })}>
                         <option value="avulso">{l.t.tipo === 'receita' ? 'Receita avulsa' : 'Avulso'}</option>
                         {l.t.parcela && <option value="parcelado">Parcelado ({l.t.parcela.n}/{l.t.parcela.total})</option>}
-                        {l.t.tipo === 'despesa' && !l.t.parcela && <option value="assinatura">Assinatura (todo mês)</option>}
+                        {l.t.tipo === 'despesa' && (!l.t.parcela || l.t.parcelaDuvidosa) && <option value="assinatura">Assinatura (todo mês)</option>}
                       </select>
                     </td>
                     <td className="w-52 p-3"><SelectCategoria categorias={categoriasRevisao} value={l.categoriaId} onChange={(v) => mudarCategoria(l.id, v || undefined)} className={ehNova(l.categoriaId) ? '!border-emerald-500/60' : ''} /></td>

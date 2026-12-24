@@ -1,9 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { categoriaComMesmoNome, categoriasRepetidas, nomeLivre, regrasDepoisDeJuntar } from './categorias'
+import { categoriaComMesmoNome, categoriaParaSugestao, categoriasRepetidas, mudancaDeNome, nomeLivre, origensDaCategoria, regrasDepoisDeJuntar } from './categorias'
 import type { Categoria, Lancamento } from './types'
 
 const cat = (id: string, nome: string): Categoria => ({ id, nome, emoji: '🏷️', cor: '#64748b' })
 const lanc = (id: string, categoriaId: string): Lancamento => ({ id, tipo: 'despesa', descricao: id, valor: 100, data: '2026-12-01', categoriaId })
+
+describe('categoria renomeada', () => {
+  const renomear = (c: Categoria, nome: string): Categoria => ({ ...c, ...mudancaDeNome(c, nome) })
+
+  it('continua recebendo as sugestões da categoria de origem', () => {
+    const mercado = renomear(renomear(cat('1', 'Mercado'), 'Supermercado'), 'Compras da casa')
+    expect(categoriaParaSugestao('Mercado', [mercado])?.id).toBe('1')
+    expect(categoriaParaSugestao('Lazer', [mercado])).toBeUndefined()
+  })
+  it('a categoria com o nome exato vence a renomeada', () => {
+    expect(categoriaParaSugestao('Mercado', [renomear(cat('1', 'Mercado'), 'Feira'), cat('2', 'Mercado')])?.id).toBe('2')
+  })
+  it('virar outra categoria padrão não leva a origem junto', () => {
+    expect(categoriaParaSugestao('Mercado', [renomear(cat('1', 'Mercado'), 'Lazer')])).toBeUndefined()
+  })
+  it('renomear para outra categoria padrão esquece a origem anterior', () => {
+    const lazer = renomear(renomear(cat('1', 'Mercado'), 'Supermercado'), 'Lazer')
+    expect(categoriaParaSugestao('Mercado', [lazer])).toBeUndefined()
+    expect(categoriaParaSugestao('Lazer', [lazer])?.id).toBe('1')
+  })
+  it('a origem reconhecida pela aparência entra na conta ao juntar', () => {
+    expect(origensDaCategoria({ ...cat('1', 'Supermercado'), emoji: '🛒', cor: '#84cc16' })).toEqual(['Mercado'])
+  })
+  it('reconhece pelo emoji e pela cor a que foi renomeada antes de o app guardar a origem', () => {
+    const antiga = { ...cat('1', 'Supermercado'), emoji: '🛒', cor: '#84cc16' }
+    expect(categoriaParaSugestao('Mercado', [antiga])?.id).toBe('1')
+    expect(categoriaParaSugestao('Mercado', [{ ...antiga, nome: 'Compras' }])).toBeUndefined()
+  })
+  it('categoria criada pela pessoa não ganha origem', () => {
+    expect(mudancaDeNome(cat('1', 'Nova categoria'), 'Pets')).toEqual({ nome: 'Pets' })
+  })
+})
 
 describe('categorias repetidas', () => {
   const categorias = [cat('1', 'Uber'), cat('2', 'Mercado')]

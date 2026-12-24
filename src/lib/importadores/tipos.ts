@@ -16,6 +16,7 @@ export interface TransacaoBruta {
   tipo: 'despesa' | 'receita'
   hash: string
   parcela?: { n: number; total: number }
+  parcelaDuvidosa?: string
   ignorarPadrao?: string
   categoriaBanco?: string
   outrasLeituras?: OutraLeitura[]

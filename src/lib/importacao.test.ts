@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { db } from './db'
 import { analisar, aplicarCategoria, aprenderRegras, categoriasNovasDisponiveis, contarPorMes, ehNova, PREFIXO_NOVA, salvarImportacao } from './importacao'
 import type { TransacaoBruta } from './importadores'
+import { lerArquivo, parseComMapeamento } from './importadores'
 import type { Categoria, Dados, Recorrente } from './types'
 
 const t = (descricao: string, extra: Partial<TransacaoBruta> = {}): TransacaoBruta => ({
@@ -111,5 +112,52 @@ describe('dia da assinatura importada', () => {
   })
   it('no extrato da conta, fica no dia da compra', async () => {
     expect(await importar('conta')).toMatchObject({ dia: 25, inicio: '2026-10' })
+  })
+})
+
+describe('data da compra no fim do nome', () => {
+  const vazios: Dados = { categorias: [], contas: [], lancamentos: [], parcelados: [], recorrentes: [], regras: [] }
+  const lerCom = (dados: Dados, ...linhas: string[]) => {
+    const l = lerArquivo(`Data;Lançamento;Valor\n${linhas.map((x) => `${x};50,00`).join('\n')}\n`, 'fatura.csv')
+    if (l.tipo !== 'mapear') throw new Error('esperava o mapeamento')
+    return analisar(parseComMapeamento(l.linhas, { ...l.sugestao, fonte: 'cartao' }, l.nomeArquivo, l.banco).transacoes, dados)
+  }
+  const ler = (...linhas: string[]) => lerCom(vazios, ...linhas)
+  const acoes = (...linhas: string[]) => ler(...linhas).map((l) => l.acao)
+
+  it('igual à data da compra vira avulso, com aviso', () => {
+    const [l] = ler('03/10/2026;LOJA 03/10')
+    expect([l.acao, l.incluir, l.t.parcela]).toEqual(['avulso', true, { n: 3, total: 10 }])
+    expect(l.aviso).toContain('parece a data da compra')
+  })
+  it('diferente da data da compra continua parcelado', () => {
+    expect(acoes('20/08/2026;LOJA 03/10')).toEqual(['parcelado'])
+  })
+  it('coincidência em arquivo que escreve parcelas continua parcelado', () => {
+    expect(acoes('01/12/2026;LOJA 01/12', '10/09/2026;OUTRA 04/06')).toEqual(['parcelado', 'parcelado'])
+  })
+  it('arquivo que escreve datas também explica compra lançada dias depois', () => {
+    expect(acoes('25/10/2026;MERCADO 25/10', '28/10/2026;FEIRA 27/10', '05/10/2026;LOJA 03/10', '10/10/2026;TV 01/12')).toEqual(['avulso', 'avulso', 'avulso', 'parcelado'])
+  })
+  it('primeira parcela sozinha no arquivo continua parcelada', () => {
+    expect(acoes('01/10/2026;TV 01/10')).toEqual(['parcelado'])
+    expect(acoes('01/10/2026;TV 01/10', '03/10/2026;LOJA 03/10')).toEqual(['avulso', 'avulso'])
+  })
+  it('um nome como 24/7 não muda o resto do arquivo', () => {
+    expect(acoes('26/07/2026;FARMACIA 24/7', '03/07/2026;TV 01/07')).toEqual(['avulso', 'parcelado'])
+  })
+  it('compra já salva como parcelada e editada depois não entra de novo', () => {
+    const editada = { id: 'p', descricao: 'Presente', valorParcela: 5000, parcelas: 1, primeiroMes: '2026-09', pagos: {}, importKey: 'loja|5000|10|2026-09' }
+    const [l] = lerCom({ ...vazios, parcelados: [editada] }, '03/10/2026;LOJA 03/10')
+    expect([l.incluir, l.aviso]).toEqual([false, 'Compra parcelada já cadastrada'])
+  })
+  it('parcela escrita por extenso nunca é data', () => {
+    expect(acoes('03/10/2026;LOJA PARCELA 03/10')).toEqual(['parcelado'])
+  })
+  it('vale para fatura em OFX', () => {
+    const ofx = '<OFX><CREDITCARDMSGSRSV1><CCSTMTRS><STMTTRN><DTPOSTED>20261003<TRNAMT>-50.00<FITID>x1<MEMO>LOJA 03/10</STMTTRN></CCSTMTRS></CREDITCARDMSGSRSV1></OFX>'
+    const l = lerArquivo(ofx, 'fatura.ofx')
+    if (l.tipo !== 'pronto') throw new Error('esperava OFX')
+    expect(analisar(l.resultado.transacoes, vazios)[0].acao).toBe('avulso')
   })
 })

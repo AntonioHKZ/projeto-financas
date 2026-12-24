@@ -106,6 +106,39 @@ export function extrairParcela(desc: string, curto = false): { base: string; par
   return { base: desc.trim() }
 }
 
+const DIAS_ATE_O_BANCO_LANCAR = 5
+const DATA_CURTA = /\s(\d{2})\/(\d{2})\s*$/
+
+function dataNoFim(t: TransacaoBruta): { texto: string; dias: number } | undefined {
+  if (RE_PARCELA.test(t.descricao)) return undefined
+  const m = t.descricao.match(DATA_CURTA)
+  if (!m) return undefined
+  const [dia, mes] = [Number(m[1]), Number(m[2])]
+  const lancada = Date.parse(t.data)
+  const ano = Number(t.data.slice(0, 4))
+  const dias = [ano, ano - 1]
+    .map((a) => new Date(Date.UTC(a, mes - 1, dia)))
+    .filter((d) => d.getUTCMonth() === mes - 1 && d.getUTCDate() === dia)
+    .map((d) => (lancada - d.getTime()) / 86_400_000)
+    .find((d) => d >= 0)
+  return { texto: m[0].trim(), dias: dias ?? Infinity }
+}
+
+export function marcarParcelasDuvidosas(transacoes: TransacaoBruta[]): TransacaoBruta[] {
+  const finais = new Map(transacoes.filter((t) => t.tipo === 'despesa').flatMap((t) => { const fim = dataNoFim(t); return fim ? [[t, fim] as const] : [] }))
+  const perto = (dias: number) => dias <= DIAS_ATE_O_BANCO_LANCAR
+  const provasDeData = [...finais].filter(([t, fim]) => !t.parcela && perto(fim.dias)).length
+  const arquivoTrazParcelas = [...finais].some(([t, fim]) => !!t.parcela && !perto(fim.dias))
+  const arquivoTrazDatas = provasDeData > (arquivoTrazParcelas ? 1 : 0)
+  const diasQueCoincidem = new Set([...finais].filter(([, fim]) => fim.dias === 0).map(([t]) => t.data)).size
+  return transacoes.map((t) => {
+    const fim = finais.get(t)
+    if (!t.parcela || !fim) return t
+    const pareceData = arquivoTrazDatas ? perto(fim.dias) : fim.dias === 0 && !arquivoTrazParcelas && (t.parcela.n > 1 || diasQueCoincidem > 1)
+    return pareceData ? { ...t, parcelaDuvidosa: fim.texto } : t
+  })
+}
+
 export function limparDescConta(desc: string): string {
   const d = desc.trim().replace(/\s+/g, ' ')
   const pix = d.match(/^(?:Transfer[eê]ncia )?(enviada|recebida|enviado|recebido)(?: pelo| via)? Pix - ([^-]+)/i)

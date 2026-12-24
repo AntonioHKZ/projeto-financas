@@ -1,10 +1,31 @@
-import { db } from './db'
+import { CATEGORIAS_PADRAO, db } from './db'
 import { normalizar } from './format'
 import type { Categoria, Dados, Regra } from './types'
 
 export function categoriaComMesmoNome(nome: string, categorias: Categoria[], ignorarId?: string): Categoria | undefined {
   const n = normalizar(nome)
   return categorias.find((c) => c.id !== ignorarId && normalizar(c.nome) === n)
+}
+
+const padraoDeNome = (nome: string) => CATEGORIAS_PADRAO.find((p) => normalizar(p.nome) === normalizar(nome))
+
+const padraoPelaAparencia = (c: Categoria) => (c.origens ? undefined : CATEGORIAS_PADRAO.find((p) => p.emoji === c.emoji && p.cor === c.cor))
+
+export function origensDaCategoria(c: Categoria): string[] {
+  const padrao = (padraoDeNome(c.nome) ?? padraoPelaAparencia(c))?.nome
+  return [...new Set([...(c.origens ?? []), ...(padrao ? [padrao] : [])])]
+}
+
+export function mudancaDeNome(c: Categoria, nome: string): Partial<Categoria> {
+  if (padraoDeNome(nome)) return { nome, origens: undefined }
+  const origens = origensDaCategoria(c)
+  return origens.length ? { nome, origens } : { nome }
+}
+
+export function categoriaParaSugestao(nome: string, categorias: Categoria[]): Categoria | undefined {
+  return categoriaComMesmoNome(nome, categorias)
+    ?? categorias.find((c) => !padraoDeNome(c.nome) && origensDaCategoria(c).includes(nome))
+    ?? categorias.find((c) => c.origens?.includes(nome))
 }
 
 export function nomeLivre(nome: string, categorias: Categoria[]): string {
@@ -53,8 +74,11 @@ export async function juntarCategorias(manterId: string, outrosIds: string[]) {
     const { atualizar, apagar } = regrasDepoisDeJuntar(await db.regras.toArray(), manterId, outrosIds)
     await db.regras.bulkPut(atualizar)
     await db.regras.bulkDelete(apagar)
+    const outras = (await db.categorias.bulkGet(outrosIds)).filter((c) => !!c)
+    const origens = [...new Set([manter, ...outras].flatMap(origensDaCategoria))]
+    if (origens.length) await db.categorias.update(manterId, { origens })
     if (!manter.limite) {
-      const limite = (await db.categorias.bulkGet(outrosIds)).find((c) => c?.limite)?.limite
+      const limite = outras.find((c) => c.limite)?.limite
       if (limite) await db.categorias.update(manterId, { limite })
     }
     await db.categorias.bulkDelete(outrosIds)

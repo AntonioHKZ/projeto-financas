@@ -3,6 +3,7 @@ import { addMes, dataNoMes, diffMes, moeda, normalizar, uid } from './format'
 import { recorrenteAtivo } from './mes'
 import { ehAssinaturaConhecida, reconhecerCategoria } from './categorizacao'
 import { chaveDaLoja, textoSemNumeros } from './descricao'
+import { categoriaParaSugestao } from './categorias'
 import { bancoDaConta, mesmoBanco } from './visao'
 import type { FonteImport, OutraLeitura, TransacaoBruta } from './importadores'
 import type { Categoria, Conta, Dados, Lancamento, Parcelado, Recorrente, Regra } from './types'
@@ -114,7 +115,7 @@ export function sugerirCategoria(desc: string, dados: Pick<Dados, 'categorias' |
   if (anterior) return anterior.porDescricao.get(normalizar(desc)) ?? anterior.categoriaId
   const nome = reconhecerCategoria(desc, categoriaBanco)
   if (!nome) return undefined
-  const c = dados.categorias.find((c) => normalizar(c.nome) === normalizar(nome))
+  const c = categoriaParaSugestao(nome, dados.categorias)
   return c ? c.id : PREFIXO_NOVA + nome
 }
 
@@ -150,7 +151,8 @@ function jaImportados(trans: TransacaoBruta[], lancamentos: Lancamento[]): Map<T
   return achados
 }
 
-const chaveDaCompra = (descBase: string, valor: number, parcelas: number, primeiroMes: string) => `${normalizar(descBase)}|${valor}|${parcelas}|${primeiroMes}`
+const chaveSemMes = (descBase: string, valor: number, parcelas: number) => `${normalizar(descBase)}|${valor}|${parcelas}|`
+const chaveDaCompra = (descBase: string, valor: number, parcelas: number, primeiroMes: string) => chaveSemMes(descBase, valor, parcelas) + primeiroMes
 
 const MESES_ATE_A_PRIMEIRA_FATURA = 2
 
@@ -217,7 +219,8 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
     const categoriaId = sugestoes.get(textos)
     let incluir = !t.ignorarPadrao
     let aviso = t.ignorarPadrao ? `Ignorado por padrão: ${t.ignorarPadrao}` : undefined
-    let acao: Acao = t.parcela ? 'parcelado' : 'avulso'
+    const parcelaCerta = !!t.parcela && !t.parcelaDuvidosa
+    let acao: Acao = parcelaCerta ? 'parcelado' : 'avulso'
 
     const importado = importados.get(t)
     if (importado) { incluir = false; aviso = avisoDeRepetido('Já importado antes', t, importado.lancamento.valor, importado.leitura) }
@@ -232,10 +235,10 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
         parecido(r.valor, t.valor) && ativo(r)
     }) ?? dados.recorrentes.find((r) => r.tipo !== 'receita' && ativo(r) &&
       t.outrasLeituras?.some((o) => o.valor === r.valor && normalizar(o.descBase) === normalizar(r.descricao)))
-    if (incluir && t.tipo === 'despesa' && !t.parcela && recJa) { incluir = false; aviso = avisoDeRepetido(`Já cadastrada como recorrente (“${recJa.descricao}”)`, t, recJa.valor, t.outrasLeituras?.find((o) => o.valor === recJa.valor)) }
+    if (incluir && t.tipo === 'despesa' && !parcelaCerta && recJa) { incluir = false; aviso = avisoDeRepetido(`Já cadastrada como recorrente (“${recJa.descricao}”)`, t, recJa.valor, t.outrasLeituras?.find((o) => o.valor === recJa.valor)) }
 
     let sugestaoAssinatura = false
-    if (t.tipo === 'despesa' && !t.parcela && !recJa) {
+    if (t.tipo === 'despesa' && !parcelaCerta && !recJa) {
       const conhecida = ehAssinaturaConhecida(t.descBase)
       const repeteNoArquivo = noArquivo.get(n)!.some((o) => o.mes !== mes && parecido(o.valor, t.valor))
       const repeteAntes = jaSalvos.get(n)?.some((l) => l.importHash !== t.hash && l.mes !== mes && parecido(l.valor, t.valor))
@@ -251,6 +254,12 @@ export function analisar(trans: TransacaoBruta[], dados: Dados): LinhaRevisao[] 
         aviso = 'Compra parcelada já cadastrada'
       }
     }
+
+    if (incluir && t.parcela && t.parcelaDuvidosa && dados.parcelados.some((p) => p.importKey?.startsWith(chaveSemMes(t.descBase, t.valor, t.parcela!.total)))) {
+      incluir = false
+      aviso = 'Compra parcelada já cadastrada'
+    }
+    if (incluir && t.parcelaDuvidosa) aviso = `“${t.parcelaDuvidosa}” parece a data da compra, e não uma parcela. Se for parcelada, mude o tipo.`
 
     return { id: uid(), t, incluir, acao, categoriaId, categoriaSugerida: categoriaId, aviso, sugestaoAssinatura }
   })

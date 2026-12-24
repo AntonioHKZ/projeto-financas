@@ -3,7 +3,7 @@ import { Moon, Sun, Plus, Trash2, Download, Upload, Sparkles, AlertTriangle, Che
 import { Cabecalho } from '../components/Cabecalho'
 import { aplicarDestaque, aplicarTema, CORES_DESTAQUE, destaqueAtual, temaAtual } from '../app/tema'
 import { apagarTudo, CATEGORIAS_PADRAO, criarSugestoes, db, exportarTudo, migrarBackup, substituirTudo, VERSAO_BACKUP } from '../lib/db'
-import { categoriaComMesmoNome, categoriasRepetidas, juntarCategorias, nomeLivre, usoDaCategoria } from '../lib/categorias'
+import { categoriaComMesmoNome, categoriaParaSugestao, categoriasRepetidas, juntarCategorias, mudancaDeNome, nomeLivre, usoDaCategoria } from '../lib/categorias'
 import { PALAVRAS } from '../lib/categorizacao'
 import { carregarExemplo } from '../lib/exemplo'
 import { hojeISO, uid, type Centavos } from '../lib/format'
@@ -130,14 +130,18 @@ function Categorias({ dados }: { dados: Dados }) {
     if (nome === c.nome) return
     const igual = nome ? categoriaComMesmoNome(nome, dados.categorias, c.id) : undefined
     if (!nome || (igual && !(await juntar(igual, [c])))) { campo.value = c.nome; return }
-    if (!igual) await salvar(c, { nome })
+    if (!igual) await salvar(c, mudancaDeNome(c, nome))
   }
   const repetidas = categoriasRepetidas(dados)
   const excluir = async (c: Categoria) => {
     const uso = usoDaCategoria(c.id, dados)
+    const aprendidas = dados.regras.filter((r) => r.categoriaId === c.id).length
     if (await confirmar({
       titulo: `Excluir a categoria ${c.emoji} ${c.nome}?`,
-      mensagem: uso ? `Ela está em ${uso} ${uso === 1 ? 'item, que ficará' : 'itens, que ficarão'} sem categoria.` : undefined,
+      mensagem: [
+        uso && `Ela está em ${uso} ${uso === 1 ? 'item, que ficará' : 'itens, que ficarão'} sem categoria.`,
+        aprendidas && `O app também esquece ${aprendidas} ${aprendidas === 1 ? 'loja que aprendeu' : 'lojas que aprendeu'} a pôr nela.`,
+      ].filter(Boolean).join(' ') || undefined,
       acao: 'Excluir', perigo: true,
     })) {
       await db.categorias.delete(c.id)
@@ -217,7 +221,7 @@ const REGRAS_VISIVEIS = 12
 
 function CategoriasAutomaticas({ dados }: { dados: Dados }) {
   const [verLojas, setVerLojas] = useState(false)
-  const emojiDe = (nome: string) => (categoriaComMesmoNome(nome, dados.categorias) ?? CATEGORIAS_PADRAO.find((c) => c.nome === nome))?.emoji
+  const emojiDe = (nome: string) => (categoriaParaSugestao(nome, dados.categorias) ?? CATEGORIAS_PADRAO.find((c) => c.nome === nome))?.emoji
   return (
     <section className="card @container lg:col-span-2">
       <h2 className="mb-1 font-semibold">Categorias automáticas</h2>

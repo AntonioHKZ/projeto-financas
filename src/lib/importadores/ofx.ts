@@ -1,6 +1,6 @@
 import { arred, normalizar, paraCentavos } from '../format'
 import type { FonteImport, ResultadoParse, TransacaoBruta } from './tipos'
-import { BANCO_PELO_CODIGO, bancoPeloNome, contador, extrairParcela, hashTexto, limparDescConta, mesFaturaSugerido, motivoIgnorar, slug, valorComPontoDecimal } from './util'
+import { BANCO_PELO_CODIGO, bancoPeloNome, contador, extrairParcela, hashTexto, limparDescConta, marcarParcelasDuvidosas, mesFaturaSugerido, motivoIgnorar, slug, valorComPontoDecimal } from './util'
 
 function tag(bloco: string, nome: string): string | undefined {
   const m = bloco.match(new RegExp(`<${nome}>([^<\\r\\n]*)`, 'i'))
@@ -40,7 +40,7 @@ export function parseOFX(texto: string, nomeArquivo?: string): ResultadoParse {
   }
   return {
     formato: `OFX · ${cartao ? 'fatura do cartão' : 'extrato da conta'}${banco ? ` ${banco}` : ''}`,
-    banco, fonte, transacoes,
+    banco, fonte, transacoes: marcarParcelasDuvidosas(transacoes),
     mesFatura: cartao ? mesFaturaSugerido(transacoes, nomeArquivo) : undefined,
   }
 }

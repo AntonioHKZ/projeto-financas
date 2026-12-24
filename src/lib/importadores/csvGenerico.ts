@@ -1,6 +1,6 @@
 import { arred, normalizar, paraCentavos } from '../format'
 import type { FonteImport, Mapeamento, OutraLeitura, ResultadoParse, TransacaoBruta } from './tipos'
-import { contador, extrairParcela, hashTexto, leitorDeValores, limparCategoriaBanco, limparDescConta, mesFaturaSugerido, motivoIgnorar, parseData, slug, valorComPontoDecimal, valorNum } from './util'
+import { contador, extrairParcela, hashTexto, leitorDeValores, limparCategoriaBanco, limparDescConta, marcarParcelasDuvidosas, mesFaturaSugerido, motivoIgnorar, parseData, slug, valorComPontoDecimal, valorNum } from './util'
 
 const RE = {
   data: /^(data|date|dt)\b|data (de |do |da )?(lancamento|compra|movimento|transacao|mov)/,
@@ -166,7 +166,7 @@ export function parseComMapeamento(linhas: string[][], map: Mapeamento, nomeArqu
   for (const t of transacoes) t.mesCobranca = mesFatura ?? t.data.slice(0, 7)
   return {
     formato: `CSV · ${map.fonte === 'cartao' ? 'fatura do cartão' : 'extrato da conta'}${banco ? ` ${banco}` : ''}`,
-    banco, fonte: map.fonte, transacoes,
+    banco, fonte: map.fonte, transacoes: marcarParcelasDuvidosas(transacoes),
     mesFatura,
   }
 }

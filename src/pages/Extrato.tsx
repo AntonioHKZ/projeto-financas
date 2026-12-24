@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { SEM_CATEGORIA, useApp } from '../app/contexto'
 import { Cabecalho } from '../components/Cabecalho'
@@ -21,7 +21,7 @@ function Linha({ i, categoria, alternar, editar, excluir }: { i: ItemMes; catego
     i.previsao,
   ].filter(Boolean)
   return (
-    <li className="flex items-center gap-1.5 px-4 py-2 md:gap-2 md:px-5">
+    <li data-item={i.key} tabIndex={-1} className="flex items-center gap-1.5 px-4 py-2 md:gap-2 md:px-5">
       <Marcador pago={i.pago} descricao={i.descricao} alternar={alternar} />
       <span className="hidden w-12 shrink-0 text-sm text-slate-500 md:block">{dia}</span>
       <div className="min-w-0 flex-1">
@@ -75,6 +75,16 @@ export default function Extrato({ dados }: { dados: Dados }) {
       .sort((a, b) => (a.conta?.nome ?? 'zzz').localeCompare(b.conta?.nome ?? 'zzz'))
   }, [itens, dados.contas])
 
+  const lista = useRef<HTMLDivElement>(null)
+  const excluido = useRef<{ key: string; vizinho?: string } | null>(null)
+  useEffect(() => {
+    const e = excluido.current
+    if (!e || itens.some((i) => i.key === e.key)) return
+    excluido.current = null
+    const linha = [...(lista.current?.querySelectorAll<HTMLElement>('[data-item]') ?? [])].find((l) => l.dataset.item === e.vizinho)
+    ;(linha ?? lista.current)?.focus()
+  }, [itens])
+
   const r = resumo(itens)
   const temFiltro = busca || categoriaId || contaId || status || tipo
 
@@ -88,7 +98,12 @@ export default function Extrato({ dados }: { dados: Dados }) {
     const mensagem = i.origem === 'avulso' ? `${moeda(i.valor)} em ${dataBR(i.data)}.`
       : i.origem === 'parcela' ? 'É uma compra parcelada: todas as parcelas serão excluídas, não só a deste mês.'
       : 'É um item recorrente: ele some de todos os meses. Para só parar de cobrar daqui pra frente, use “Cancelar” em Assinaturas.'
-    if (await confirmar({ titulo: `Excluir ${i.descricao}?`, mensagem, acao: 'Excluir', perigo: true })) await excluirItem(i)
+    if (await confirmar({ titulo: `Excluir ${i.descricao}?`, mensagem, acao: 'Excluir', perigo: true })) {
+      const ordem = grupos.flatMap((g) => g.itens)
+      const k = ordem.findIndex((o) => o.key === i.key)
+      excluido.current = { key: i.key, vizinho: (ordem[k + 1] ?? ordem[k - 1])?.key }
+      await excluirItem(i)
+    }
   }
 
   const limpar = () => { setBusca(''); setCategoriaId(''); setContaId(''); setStatus(''); setTipo('') }
@@ -159,6 +174,7 @@ export default function Extrato({ dados }: { dados: Dados }) {
         ))}
       </dl>
 
+      <div ref={lista} tabIndex={-1} className="outline-none">
       {grupos.length === 0 ? <Vazio>{temFiltro ? 'Nada com esses filtros.' : 'Nada neste mês. Use “Novo” para cadastrar ou importe o extrato do seu banco.'}</Vazio> : (
         <div className="space-y-4">
           {grupos.map((g) => {
@@ -185,6 +201,7 @@ export default function Extrato({ dados }: { dados: Dados }) {
           })}
         </div>
       )}
+      </div>
     </div>
   )
 }

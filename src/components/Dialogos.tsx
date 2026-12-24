@@ -88,7 +88,7 @@ export function Dialogos() {
         </div>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end md:pr-6">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 max-md:[body:has([role=dialog])_&]:bottom-auto max-md:[body:has([role=dialog])_&]:top-[calc(0.75rem+env(safe-area-inset-top))] md:bottom-6 md:items-end md:pr-6">
         {lista.map((a) => (
           <div key={a.id} role="status"
             className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-lg animate-[aparecer_.15s_ease-out] dark:border-slate-700 dark:bg-slate-800">

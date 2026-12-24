@@ -8,6 +8,7 @@ export interface Categoria {
   emoji: string
   cor: string
   limite?: Centavos
+  origens?: string[]
 }
 
 export type TipoConta = 'cartao' | 'conta' | 'dinheiro'
